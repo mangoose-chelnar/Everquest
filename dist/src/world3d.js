@@ -237,86 +237,102 @@ export class World3D {
       this.scene.add(grid);
     }
 
+    (this.map.groundPatches ?? []).forEach((patch, index) => this.buildGroundPatch(patch, index));
+    (this.map.ceilingPatches ?? []).forEach((patch) => this.buildCeilingPatch(patch));
+    (this.map.structures ?? []).forEach((structure) => this.buildStructure(structure));
     this.map.obstacles.forEach((obstacle) => this.buildObstacle(obstacle));
+    (this.map.props ?? []).forEach((prop) => this.buildProp(prop));
     this.map.decorations.forEach((decoration) => {
       const position = getObjectWorldPosition(decoration, this.map);
       this.buildDecoration(decoration.icon, position.x, position.z);
     });
-    if (this.state.player.position === 'village') {
-      this.buildVillageDetails();
-    }
     this.buildHousingDetails();
   }
 
-  buildRoad(width, depth, x, z, y, repeatX, repeatY) {
-    const road = new THREE.Mesh(
+  buildGroundPatch(patch, index) {
+    const width = patch.w * WORLD_SCALE;
+    const depth = patch.h * WORLD_SCALE;
+    const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
       this.art.createMaterial({
-        map: this.art.cloneTexture('pavers', repeatX, repeatY),
-        color: 0xd8cbb5,
+        map: this.art.cloneTexture(patch.texture ?? 'pavers', width / 4, depth / 4),
+        color: new THREE.Color(patch.color ?? 0xffffff),
         roughness: 1,
         polygonOffset: true,
         polygonOffsetFactor: -1
       })
     );
-    road.name = 'paved-road';
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(x, y, z);
-    road.receiveShadow = true;
-    this.scene.add(road);
-    return road;
+    ground.name = patch.name ?? 'ground-patch';
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(
+      (patch.x + patch.w / 2 - this.map.cols / 2) * WORLD_SCALE,
+      0.025 + index * 0.008,
+      (patch.y + patch.h / 2 - this.map.rows / 2) * WORLD_SCALE
+    );
+    ground.receiveShadow = true;
+    this.scene.add(ground);
   }
 
-  buildVillageDetails() {
-    this.buildRoad(4.4, 44, 0, 0, 0.025, 2, 20);
-    this.buildRoad(38, 3.4, 0, -4, 0.04, 18, 2);
+  buildCeilingPatch(patch) {
+    const width = patch.w * WORLD_SCALE;
+    const depth = patch.h * WORLD_SCALE;
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, depth),
+      this.art.createMaterial({
+        color: patch.color ?? 0x514b60,
+        map: this.art.cloneTexture(patch.texture ?? 'stone', width / 4, depth / 4),
+        roughness: 1,
+        side: THREE.DoubleSide
+      })
+    );
+    ceiling.name = 'ceiling-patch';
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(
+      (patch.x + patch.w / 2 - this.map.cols / 2) * WORLD_SCALE,
+      patch.height ?? this.map.ceiling ?? 4.5,
+      (patch.y + patch.h / 2 - this.map.rows / 2) * WORLD_SCALE
+    );
+    ceiling.castShadow = true;
+    ceiling.receiveShadow = true;
+    this.scene.add(ceiling);
+  }
 
-    const well = createWell(this.art);
-    well.position.set(-5, 0, 3);
-    this.scene.add(well);
-
-    const stall = createMarketStall(this.art);
-    stall.position.set(3, 0, -10.5);
-    this.scene.add(stall);
-
-    const lanternPositions = [
-      [-2.8, -1], [2.8, -1],
-      [-2.8, 7], [2.8, 7],
-      [-2.8, 15], [2.8, 15]
-    ];
-    lanternPositions.forEach(([x, z], index) => {
-      const lantern = createLantern(this.art, index % 2 === 0);
-      lantern.position.set(x, 0, z);
-      if (x > 0) {
-        lantern.rotation.y = Math.PI;
-      }
-      this.scene.add(lantern);
+  buildStructure(structure) {
+    if (structure.type !== 'house') {
+      return;
+    }
+    const house = createHouse(structure.w * WORLD_SCALE, structure.h * WORLD_SCALE, this.art, {
+      openInterior: structure.openInterior,
+      doorWidth: structure.doorWidth
     });
+    house.position.set(
+      (structure.x + structure.w / 2 - this.map.cols / 2) * WORLD_SCALE,
+      0,
+      (structure.y + structure.h / 2 - this.map.rows / 2) * WORLD_SCALE
+    );
+    house.userData.structure = structure;
+    this.scene.add(house);
+  }
 
-    for (const x of [-10, 10]) {
-      const fence = createFence(6, this.art);
-      fence.position.set(x, 0, 5);
-      this.scene.add(fence);
+  buildProp(prop) {
+    const factories = {
+      well: () => createWell(this.art),
+      stall: () => createMarketStall(this.art),
+      lantern: () => createLantern(this.art, prop.withLight ?? true),
+      fence: () => createFence(prop.length ?? 6, this.art),
+      banner: () => createBanner(this.art),
+      crate: () => createCrate(this.art),
+      barrel: () => createBarrel(this.art)
+    };
+    const group = factories[prop.type]?.();
+    if (!group) {
+      return;
     }
-    for (const x of [-14, 14]) {
-      const banner = createBanner(this.art);
-      banner.position.set(x, 0, -8);
-      if (x < 0) {
-        banner.rotation.y = Math.PI;
-      }
-      this.scene.add(banner);
-    }
-
-    const crate = createCrate(this.art);
-    crate.position.set(13, 0, -8);
-    this.scene.add(crate);
-    const barrel = createBarrel(this.art);
-    barrel.position.set(15, 0, -8);
-    this.scene.add(barrel);
-    const herbCrate = createCrate(this.art);
-    herbCrate.position.set(-13, 0, -8);
-    herbCrate.scale.setScalar(0.8);
-    this.scene.add(herbCrate);
+    const position = getObjectWorldPosition(prop, this.map);
+    group.position.set(position.x, 0, position.z);
+    group.rotation.y = prop.rotation ?? 0;
+    group.scale.setScalar(prop.scale ?? 1);
+    this.scene.add(group);
   }
 
   buildObstacle(obstacle) {
@@ -374,6 +390,9 @@ export class World3D {
       this.scene.add(group);
       return;
     }
+    if (obstacle.type === 'houseWall') {
+      return;
+    }
     if (obstacle.type === 'house') {
       const group = createHouse(width, depth, this.art);
       group.position.set(x, 0, z);
@@ -415,7 +434,11 @@ export class World3D {
     mesh.position.set(x, icon === '🕯️' ? 1.25 : 0.55, z);
     mesh.castShadow = true;
     this.scene.add(mesh);
-    if (this.map.indoor && ['🕯️', '✨', '💎', '🔥'].includes(icon)) {
+    const underCeiling = (this.map.ceilingPatches ?? []).some((patch) => (
+      Math.abs(x - (patch.x + patch.w / 2 - this.map.cols / 2) * WORLD_SCALE) <= patch.w * WORLD_SCALE / 2
+      && Math.abs(z - (patch.y + patch.h / 2 - this.map.rows / 2) * WORLD_SCALE) <= patch.h * WORLD_SCALE / 2
+    ));
+    if ((this.map.indoor || underCeiling) && ['🕯️', '✨', '💎', '🔥'].includes(icon)) {
       const light = new THREE.PointLight(this.map.accent, this.map.underground ? 3 : 2, 8, 2);
       light.position.set(x, 1.5, z);
       this.scene.add(light);
@@ -494,7 +517,7 @@ export class World3D {
     }
     if (object.kind === 'resource') {
       const group = new THREE.Group();
-      if (object.id === 'caveCrystal') {
+      if (['caveCrystal', 'tutorialCrystal'].includes(object.id)) {
         for (let index = 0; index < 4; index += 1) {
           const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.28 + index * 0.04, 0), this.art.materials.magic);
           crystal.position.set((index - 1.5) * 0.32, 0.45 + (index % 2) * 0.25, (index % 2) * 0.25);

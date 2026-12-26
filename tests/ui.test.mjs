@@ -67,15 +67,11 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
     appListeners.click({ target: { closest: () => button } });
   }
 
-  const energyBeforeDoors = JSON.parse(storage.get('brumeval.save.v1')).player.energy;
-  click('enter-door', 'maelisDoor');
-  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.position, 'maelisInterior');
-  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.energy, energyBeforeDoors);
-  assert.match(app.innerHTML, /Maison de Maelis/);
-  assert.match(app.innerHTML, /Utilisez la porte de sortie/);
-  assert.doesNotMatch(app.innerHTML, /data-action="travel" data-id="maelisInterior"/);
-  click('enter-door', 'exit');
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.position, 'village');
+  assert.match(app.innerHTML, /Graine de la zone/);
+  assert.match(app.innerHTML, /Sans chargement/);
+  assert.doesNotMatch(app.innerHTML, /data-action="enter-door" data-id="maelisDoor"/);
+  assert.doesNotMatch(app.innerHTML, /data-action="travel" data-id="maelisInterior"/);
 
   click('set-view', '2d');
   assert.match(app.innerHTML, /world-canvas/);

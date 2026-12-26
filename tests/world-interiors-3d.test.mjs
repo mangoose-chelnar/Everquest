@@ -96,3 +96,20 @@ test('la grotte procédurale construit ses parois, son plafond et sa sortie en 3
   view.destroy();
   assert.equal(renderer.disposed, true);
 });
+
+test('la zone tutoriel 3D assemble village, maisons ouvertes et grotte sans porte de chargement', () => {
+  const { view, renderer, domElement } = createView('village');
+  assert.equal(countNamed(view, 'half-timbered-house'), 3);
+  assert.equal(countNamed(view, 'interior-floor'), 3);
+  assert.equal(countNamed(view, 'ceiling-patch'), view.map.ceilingPatches.length);
+  assert.equal(countNamed(view, 'cave-wall'), view.map.obstacles.filter((obstacle) => obstacle.type === 'caveWall').length);
+  assert.equal(countNamed(view, 'paved-road'), view.map.groundPatches.filter((patch) => patch.name === 'paved-road').length);
+  assert.equal(countNamed(view, 'door-marker'), 0);
+  assert.ok(view.objects.some((object) => object.id === 'tutorialCrystal'));
+  assert.ok(view.objects.some((object) => object.id === 'tutorialLurker'));
+  view.animate(1000);
+  assert.equal(renderer.renderCalls, 1);
+  view.destroy();
+  assert.equal(renderer.disposed, true);
+  assert.equal(domElement.removed, true);
+});

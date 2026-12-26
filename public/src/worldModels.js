@@ -47,24 +47,47 @@ function createWindow(parent, art, x, y, z) {
   return group;
 }
 
-export function createHouse(width, depth, art) {
+export function createHouse(width, depth, art, options = {}) {
   const group = new THREE.Group();
   group.name = 'half-timbered-house';
+  const openInterior = options.openInterior ?? false;
+  const doorWidth = options.doorWidth ?? 4;
   const foundationHeight = 0.45;
   const wallHeight = 3;
   const wallTop = foundationHeight + wallHeight;
   const roofHeight = Math.min(2.5, depth * 0.28);
   const frontZ = depth / 2 + 0.09;
 
-  box(group, 'stone-foundation', [width + 0.18, foundationHeight, depth + 0.18], art.materials.stone, [0, foundationHeight / 2, 0]);
-  box(group, 'plaster-walls', [width, wallHeight, depth], art.materials.plaster, [0, foundationHeight + wallHeight / 2, 0]);
+  if (openInterior) {
+    const thickness = 4;
+    const frontSegmentWidth = (width - doorWidth) / 2;
+    box(group, 'interior-floor', [width, 0.12, depth], art.materials.wood, [0, 0.06, 0]);
+    box(group, 'house-wall-back', [width, wallTop, thickness], art.materials.plaster, [0, wallTop / 2, -depth / 2 + thickness / 2]);
+    for (const side of [-1, 1]) {
+      box(group, 'house-wall-side', [thickness, wallTop, depth - thickness], art.materials.plaster, [side * (width / 2 - thickness / 2), wallTop / 2, thickness / 2]);
+      box(group, 'house-wall-front', [frontSegmentWidth, wallTop, thickness], art.materials.plaster, [side * (doorWidth / 2 + frontSegmentWidth / 2), wallTop / 2, depth / 2 - thickness / 2]);
+    }
+  } else {
+    box(group, 'stone-foundation', [width + 0.18, foundationHeight, depth + 0.18], art.materials.stone, [0, foundationHeight / 2, 0]);
+    box(group, 'plaster-walls', [width, wallHeight, depth], art.materials.plaster, [0, foundationHeight + wallHeight / 2, 0]);
+  }
 
-  const verticals = [-width / 2 + 0.12, -width * 0.18, -0.72, 0.72, width * 0.18, width / 2 - 0.12];
+  const innerPost = openInterior ? doorWidth / 2 + 0.12 : 0.72;
+  const verticals = [-width / 2 + 0.12, -width * 0.18, -innerPost, innerPost, width * 0.18, width / 2 - 0.12];
   verticals.forEach((x, index) => {
-    box(group, `facade-post-${index}`, [0.18, wallHeight, 0.2], art.materials.darkWood, [x, foundationHeight + wallHeight / 2, frontZ]);
+    const height = openInterior ? wallTop : wallHeight;
+    const y = openInterior ? wallTop / 2 : foundationHeight + wallHeight / 2;
+    box(group, `facade-post-${index}`, [0.18, height, 0.2], art.materials.darkWood, [x, y, frontZ]);
   });
   [0.62, 2.18, wallTop - 0.08].forEach((y, index) => {
-    box(group, `facade-beam-${index}`, [width, 0.17, 0.2], art.materials.darkWood, [0, y, frontZ]);
+    if (openInterior) {
+      const segmentWidth = (width - doorWidth) / 2;
+      for (const side of [-1, 1]) {
+        box(group, `facade-beam-${index}`, [segmentWidth, 0.17, 0.2], art.materials.darkWood, [side * (doorWidth / 2 + segmentWidth / 2), y, frontZ]);
+      }
+    } else {
+      box(group, `facade-beam-${index}`, [width, 0.17, 0.2], art.materials.darkWood, [0, y, frontZ]);
+    }
   });
   beamBetween(group, 'facade-brace-left', [-width * 0.46, 0.72, frontZ + 0.03], [-width * 0.22, 2.08, frontZ + 0.03], 0.14, art.materials.darkWood);
   beamBetween(group, 'facade-brace-right', [width * 0.46, 2.08, frontZ + 0.03], [width * 0.22, 0.72, frontZ + 0.03], 0.14, art.materials.darkWood);
@@ -75,12 +98,14 @@ export function createHouse(width, depth, art) {
     box(group, 'side-beam', [0.18, 0.17, depth], art.materials.darkWood, [side * (width / 2 + 0.03), 2.18, 0]);
   }
 
-  box(group, 'door-frame', [1.35, 2.35, 0.2], art.materials.stone, [0, 1.52, frontZ + 0.03]);
-  box(group, 'wooden-door', [1.02, 2.08, 0.16], art.materials.wood, [0, 1.47, frontZ + 0.16]);
-  for (const x of [-0.32, 0.32]) {
-    box(group, 'door-plank-seam', [0.035, 1.95, 0.03], art.materials.darkWood, [x, 1.47, frontZ + 0.25]);
+  if (!openInterior) {
+    box(group, 'door-frame', [1.35, 2.35, 0.2], art.materials.stone, [0, 1.52, frontZ + 0.03]);
+    box(group, 'wooden-door', [1.02, 2.08, 0.16], art.materials.wood, [0, 1.47, frontZ + 0.16]);
+    for (const x of [-0.32, 0.32]) {
+      box(group, 'door-plank-seam', [0.035, 1.95, 0.03], art.materials.darkWood, [x, 1.47, frontZ + 0.25]);
+    }
+    sphere(group, 'door-handle', 0.065, art.materials.gold, [0.34, 1.43, frontZ + 0.29], 8, 6);
   }
-  sphere(group, 'door-handle', 0.065, art.materials.gold, [0.34, 1.43, frontZ + 0.29], 8, 6);
   box(group, 'door-step', [1.65, 0.22, 0.65], art.materials.stone, [0, 0.11, frontZ + 0.35]);
 
   const windows = [];
@@ -122,7 +147,7 @@ export function createHouse(width, depth, art) {
   light.name = 'window-light';
   light.position.set(0, 2.5, frontZ + 1.1);
   group.add(light);
-  group.userData = { type: 'house', windows, wallTop, roofHeight };
+  group.userData = { type: 'house', windows, wallTop, roofHeight, openInterior, doorWidth };
   return group;
 }
 

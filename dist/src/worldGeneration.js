@@ -1,7 +1,9 @@
 import { CAVE_RETURN, WORLD_MAPS } from './data.js';
+import { createTutorialMap } from './tutorialMap.js';
 import { MAP_TILE_PIXELS } from './worldMath.js';
 
 const caveCache = new Map();
+const tutorialCache = new Map();
 
 function createRandom(seed) {
   let value = seed >>> 0;
@@ -193,16 +195,24 @@ export function generateCaveMap(seed) {
   };
 }
 
+function getCachedMap(cache, seed, generate) {
+  if (!cache.has(seed)) {
+    if (cache.size >= 12) {
+      cache.delete(cache.keys().next().value);
+    }
+    cache.set(seed, generate(seed));
+  }
+  return cache.get(seed);
+}
+
 export function getWorldMap(state, locationId) {
+  if (locationId === 'village') {
+    const seed = state.world?.tutorialSeed ?? createCaveSeed(`${state.player?.name ?? 'Brumeval'}:tutorial`);
+    return getCachedMap(tutorialCache, seed, createTutorialMap);
+  }
   if (locationId !== 'cave') {
     return WORLD_MAPS[locationId];
   }
   const seed = state.world?.caveSeed ?? createCaveSeed(state.player?.name ?? 'Brumeval');
-  if (!caveCache.has(seed)) {
-    if (caveCache.size >= 12) {
-      caveCache.delete(caveCache.keys().next().value);
-    }
-    caveCache.set(seed, generateCaveMap(seed));
-  }
-  return caveCache.get(seed);
+  return getCachedMap(caveCache, seed, generateCaveMap);
 }

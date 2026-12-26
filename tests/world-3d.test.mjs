@@ -103,8 +103,11 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
     });
     assert.equal(houses.length, 3);
     assert.ok(houses.every((house) => house.userData.windows.length === 4));
-    assert.equal(roads.length, 2);
-    assert.equal(lanterns.length, 6);
+    assert.ok(houses.every((house) => house.userData.openInterior));
+    assert.ok(houses.every((house) => house.getObjectByName('interior-floor')));
+    assert.ok(houses.every((house) => !house.getObjectByName('wooden-door')));
+    assert.equal(roads.length, view.map.groundPatches.filter((patch) => patch.name === 'paved-road').length);
+    assert.equal(lanterns.length, view.map.props.filter((prop) => prop.type === 'lantern').length);
     assert.ok(view.scene.getObjectByName('village-well'));
     assert.ok(view.scene.getObjectByName('lyra-market-stall'));
     assert.equal(view.animatedNPCs.length, 3);

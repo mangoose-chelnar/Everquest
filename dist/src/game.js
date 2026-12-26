@@ -121,7 +121,7 @@ export function getRelationship(state, npcId) {
   };
 }
 
-export function createGame(playerName, classId = 'guardian') {
+export function createGame(playerName, classId = 'guardian', random = Math.random) {
   const name = playerName.trim();
   if (name.length < 2 || name.length > 20) {
     fail('Le nom du héros doit contenir entre 2 et 20 caractères.');
@@ -163,7 +163,10 @@ export function createGame(playerName, classId = 'guardian') {
     combat: null,
     stats: { monstersDefeated: 0, itemsGathered: 0, questsCompleted: 0 },
     flags: { dawnRestored: false },
-    world: { caveSeed: createCaveSeed(name) },
+    world: {
+      caveSeed: createCaveSeed(name),
+      tutorialSeed: Math.floor(random() * 1000000000)
+    },
     log: []
   };
   addLog(state, `Bienvenue à Brumeval, ${name}, ${heroClass.name} du val.`);
@@ -176,18 +179,34 @@ export function migrateGame(saved) {
     return null;
   }
   const next = copyState(saved);
+  const previousVersion = next.version;
   next.version = GAME_VERSION;
-  next.world = { caveSeed: createCaveSeed(next.player.name), ...next.world };
+  next.world = {
+    caveSeed: createCaveSeed(next.player.name),
+    tutorialSeed: createCaveSeed(`${next.player.name}:tutorial`),
+    ...next.world
+  };
   if (!CLASSES[next.player.classId]) {
     next.player.classId = 'guardian';
+  }
+  let resetPosition = previousVersion < 5
+    && ['village', 'maelisInterior', 'brannInterior', 'innInterior'].includes(next.player.position);
+  if (resetPosition) {
+    next.player.position = 'village';
   }
   let map = getWorldMap(next, next.player.position);
   if (!map) {
     next.player.position = 'village';
-    map = WORLD_MAPS.village;
+    map = getWorldMap(next, 'village');
+    resetPosition = true;
   }
-  next.player.avatar = { ...map.spawn, ...next.player.avatar };
-  next.player.avatar3d = { ...getSpawn3d(map), ...next.player.avatar3d };
+  if (resetPosition) {
+    next.player.avatar = { ...map.spawn };
+    next.player.avatar3d = getSpawn3d(map);
+  } else {
+    next.player.avatar = { ...map.spawn, ...next.player.avatar };
+    next.player.avatar3d = { ...getSpawn3d(map), ...next.player.avatar3d };
+  }
   if (!['2d', '3d'].includes(next.player.viewMode)) {
     next.player.viewMode = '3d';
   }
@@ -491,8 +510,9 @@ function handleDefeat(state) {
   const lostGold = Math.min(10, state.player.gold);
   state.player.gold -= lostGold;
   state.player.position = 'village';
-  state.player.avatar = { ...WORLD_MAPS.village.spawn };
-  state.player.avatar3d = getSpawn3d(WORLD_MAPS.village);
+  const village = getWorldMap(state, 'village');
+  state.player.avatar = { ...village.spawn };
+  state.player.avatar3d = getSpawn3d(village);
   state.player.health = Math.round(state.player.maxHealth * 0.6);
   state.player.energy = Math.round(state.player.maxEnergy * 0.5);
   state.combat = null;

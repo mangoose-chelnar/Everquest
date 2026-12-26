@@ -57,11 +57,14 @@ test('le build statique est autonome et compatible avec le chemin GitHub Pages',
 
   const three = await import(pathToFileURL(path.join(outputDir, 'vendor', 'three', 'three.module.min.js')).href);
   assert.equal(three.REVISION, '170');
-  const { createGame, enterDoor, travelTo } = await import(pathToFileURL(path.join(outputDir, 'src', 'game.js')).href);
+  const { createGame, travelTo } = await import(pathToFileURL(path.join(outputDir, 'src', 'game.js')).href);
+  const { getWorldMap } = await import(pathToFileURL(path.join(outputDir, 'src', 'worldGeneration.js')).href);
   let state = createGame('Pages', 'ranger');
-  state = enterDoor(state, 'maelisDoor');
-  assert.equal(state.player.position, 'maelisInterior');
-  state = enterDoor(state, 'exit');
+  const tutorial = getWorldMap(state, 'village');
+  assert.equal(tutorial.layout, 'tutorial');
+  assert.equal(tutorial.structures.length, 3);
+  assert.equal(tutorial.seed, state.world.tutorialSeed);
+  assert.equal(tutorial.objects.some((object) => object.kind === 'door'), false);
   state = travelTo(state, 'cave');
   assert.equal(state.player.position, 'cave');
   assert.ok(state.world.caveSeed > 0);

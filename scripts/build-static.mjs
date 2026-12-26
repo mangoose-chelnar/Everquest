@@ -60,6 +60,7 @@ export async function buildStatic(outputDirectory = path.join(rootDir, 'dist')) 
     'src/main.js',
     'src/game.js',
     'src/worldGeneration.js',
+    'src/tutorialMap.js',
     'src/world3d.js',
     'vendor/three/three.module.min.js',
     'vendor/three/LICENSE',

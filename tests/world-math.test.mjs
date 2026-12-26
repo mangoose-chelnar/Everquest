@@ -28,9 +28,19 @@ test('le déplacement 3D respecte les limites et les bâtiments', () => {
   assert.equal(spawn.z, getSpawn3d(map).z);
   assert.equal(moveAvatar3d(map, spawn, 1000, 0).x, spawn.x);
 
-  const nearHouse = { x: -26, z: -9, yaw: 0, pitch: 0 };
+  const structure = map.structures[0];
+  const wall = map.obstacles.find((obstacle) => (
+    obstacle.type === 'houseWall'
+    && obstacle.x === structure.x
+    && obstacle.y === structure.y + structure.h - 1
+  ));
+  const nearHouse = {
+    ...getObjectWorldPosition({ x: wall.x + 1, y: wall.y + 1 }, map),
+    yaw: 0,
+    pitch: 0
+  };
   assert.equal(isPositionBlocked3d(map, nearHouse.x, nearHouse.z), false);
-  const blocked = moveAvatar3d(map, nearHouse, 0, -1);
+  const blocked = moveAvatar3d(map, nearHouse, 0, -3);
   assert.equal(blocked.x, nearHouse.x);
   assert.equal(blocked.z, nearHouse.z);
 });

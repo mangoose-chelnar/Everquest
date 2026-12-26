@@ -1,4 +1,6 @@
-export const GAME_VERSION = 4;
+import { createTutorialMap } from './tutorialMap.js';
+
+export const GAME_VERSION = 5;
 export const TRAVEL_COST = 4;
 export const COMBAT_ENTRY_COST = 5;
 export const INN_COST = 8;
@@ -83,11 +85,11 @@ export const CLASSES = {
 
 export const LOCATIONS = {
   village: {
-    name: 'Brumeval',
+    name: 'Brumeval — Zone tutoriel',
     icon: '🏘️',
-    danger: 'Sanctuaire',
+    danger: 'Village et grotte · Sans chargement',
     scene: 'village',
-    description: 'Un village de pierre blonde blotti dans le val. Sa cloche d’aube, silencieuse depuis une lune, veille sur les toits.'
+    description: 'Un village de pierre blonde, trois maisons ouvertes et une grotte accessibles à pied dans la même zone. Les repères restent fixes ; les galeries suivent la graine de votre partie.'
   },
   forest: {
     name: 'Brumebois',
@@ -335,6 +337,18 @@ export const ENEMIES = {
     gold: 22,
     drops: { caveCrystal: 1 }
   },
+  tutorialLurker: {
+    name: 'Rôdeur du tutoriel',
+    icon: '🕷️',
+    location: 'village',
+    level: 1,
+    health: 46,
+    attack: 10,
+    defense: 2,
+    xp: 30,
+    gold: 16,
+    drops: { caveCrystal: 1 }
+  },
   spirit: {
     name: 'Esprit des roseaux',
     icon: '👻',
@@ -388,6 +402,15 @@ export const RESOURCES = {
     quantity: 1,
     energy: 7,
     description: 'Détacher un cristal des Échos sans éveiller les éboulis.'
+  },
+  tutorialCrystal: {
+    name: 'Cristal du tutoriel',
+    icon: '💎',
+    location: 'village',
+    item: 'caveCrystal',
+    quantity: 1,
+    energy: 5,
+    description: 'Détacher un cristal dans les galeries accessibles à pied depuis Brumeval.'
   }
 };
 
@@ -526,42 +549,7 @@ function createInteriorMap({ target, returnSpawn, returnSpawn3d, obstacles, deco
 }
 
 export const WORLD_MAPS = {
-  village: {
-    cols: 20,
-    rows: 11,
-    ground: '#2c4438',
-    accent: '#d8b76e',
-    spawn: { x: 480, y: 456, direction: 'up' },
-    spawn3d: { x: 0, z: 8, yaw: 0, pitch: 0 },
-    obstacles: [
-      { x: 1, y: 1, w: 5, h: 2, type: 'house' },
-      { x: 14, y: 1, w: 5, h: 2, type: 'house' },
-      { x: 15, y: 6, w: 4, h: 2, type: 'house' }
-    ],
-    decorations: [
-      { icon: '🌳', x: 0, y: 5 }, { icon: '🌳', x: 8, y: 1 },
-      { icon: '🌳', x: 11, y: 1 }, { icon: '🌳', x: 19, y: 5 },
-      { icon: '🪴', x: 7, y: 6 }, { icon: '🪴', x: 12, y: 6 },
-      { icon: '🔔', x: 10, y: 1 }
-    ],
-    objects: [
-      { kind: 'npc', id: 'maelis', x: 5, y: 4 },
-      { kind: 'npc', id: 'brann', x: 14, y: 4 },
-      { kind: 'npc', id: 'lyra', x: 10, y: 3 },
-      {
-        kind: 'door', id: 'maelisDoor', name: 'Maison de Maelis', icon: '🚪', x: 3, y: 3,
-        target: 'maelisInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
-      },
-      {
-        kind: 'door', id: 'brannDoor', name: 'Atelier de Brann', icon: '🚪', x: 16, y: 3,
-        target: 'brannInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
-      },
-      {
-        kind: 'door', id: 'innDoor', name: 'Auberge du Cerf', icon: '🚪', x: 16.5, y: 8,
-        target: 'innInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
-      }
-    ]
-  },
+  village: createTutorialMap(0),
   forest: {
     cols: 20,
     rows: 11,
@@ -679,8 +667,8 @@ Object.assign(WORLD_MAPS, {
   },
   maelisInterior: createInteriorMap({
     target: 'village',
-    returnSpawn: { x: 168, y: 204, direction: 'down' },
-    returnSpawn3d: { x: -26, z: -6, yaw: Math.PI, pitch: 0 },
+    returnSpawn: { x: 264, y: 408, direction: 'down' },
+    returnSpawn3d: { x: -66, z: -10, yaw: Math.PI, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 3, h: 1, type: 'furniture', variant: 'shelf' },
       { x: 7, y: 2, w: 2, h: 2, type: 'furniture', variant: 'table' },
@@ -693,8 +681,8 @@ Object.assign(WORLD_MAPS, {
   }),
   brannInterior: createInteriorMap({
     target: 'village',
-    returnSpawn: { x: 792, y: 204, direction: 'down' },
-    returnSpawn3d: { x: 26, z: -6, yaw: Math.PI, pitch: 0 },
+    returnSpawn: { x: 696, y: 408, direction: 'down' },
+    returnSpawn3d: { x: -30, z: -10, yaw: Math.PI, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 3, h: 1, type: 'furniture', variant: 'shelf' },
       { x: 6, y: 2, w: 3, h: 2, type: 'furniture', variant: 'table' },
@@ -707,8 +695,8 @@ Object.assign(WORLD_MAPS, {
   }),
   innInterior: createInteriorMap({
     target: 'village',
-    returnSpawn: { x: 816, y: 444, direction: 'down' },
-    returnSpawn3d: { x: 28, z: 15, yaw: Math.PI, pitch: 0 },
+    returnSpawn: { x: 1128, y: 408, direction: 'down' },
+    returnSpawn3d: { x: 6, z: -10, yaw: Math.PI, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 4, h: 1, type: 'furniture', variant: 'counter' },
       { x: 2, y: 4, w: 2, h: 2, type: 'furniture', variant: 'table' },

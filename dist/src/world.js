@@ -293,8 +293,11 @@ export class WorldView {
       context.stroke();
     }
 
+    (this.map.groundPatches ?? []).forEach((patch) => this.drawGroundPatch(patch));
+    (this.map.structures ?? []).forEach((structure) => this.drawStructure(structure));
     const nearby = this.state.combat ? null : getNearbyObject(this.state, this.state.player.avatar);
     this.map.obstacles.forEach((obstacle) => this.drawObstacle(obstacle, time));
+    (this.map.props ?? []).forEach((prop) => this.drawProp(prop));
     this.map.decorations.forEach((decoration) => {
       this.drawEmoji(decoration.icon, decoration.x * TILE_SIZE + TILE_SIZE / 2, decoration.y * TILE_SIZE + TILE_SIZE / 2, 25);
     });
@@ -314,6 +317,66 @@ export class WorldView {
         this.drawObject(drawable.object, nearby);
       }
     });
+  }
+
+  drawGroundPatch(patch) {
+    const context = this.context;
+    const x = patch.x * TILE_SIZE;
+    const y = patch.y * TILE_SIZE;
+    const width = patch.w * TILE_SIZE;
+    const height = patch.h * TILE_SIZE;
+    context.fillStyle = patch.color ?? '#8b8173';
+    context.fillRect(x, y, width, height);
+    if (patch.texture === 'pavers') {
+      context.strokeStyle = 'rgba(45,40,35,0.28)';
+      context.lineWidth = 1;
+      for (let lineX = x + 24; lineX < x + width; lineX += 24) {
+        context.beginPath();
+        context.moveTo(lineX, y);
+        context.lineTo(lineX, y + height);
+        context.stroke();
+      }
+      for (let lineY = y + 24; lineY < y + height; lineY += 24) {
+        context.beginPath();
+        context.moveTo(x, lineY);
+        context.lineTo(x + width, lineY);
+        context.stroke();
+      }
+    }
+  }
+
+  drawStructure(structure) {
+    if (structure.type !== 'house') {
+      return;
+    }
+    const context = this.context;
+    const x = structure.x * TILE_SIZE;
+    const y = structure.y * TILE_SIZE;
+    const width = structure.w * TILE_SIZE;
+    const height = structure.h * TILE_SIZE;
+    context.fillStyle = '#6a4f35';
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = 'rgba(43,28,18,0.35)';
+    context.lineWidth = 2;
+    for (let lineY = y + 12; lineY < y + height; lineY += 12) {
+      context.beginPath();
+      context.moveTo(x, lineY);
+      context.lineTo(x + width, lineY);
+      context.stroke();
+    }
+  }
+
+  drawProp(prop) {
+    const icons = {
+      well: '⛲',
+      stall: '⚖️',
+      lantern: '🏮',
+      fence: '🚧',
+      banner: '🚩',
+      crate: '📦',
+      barrel: '🛢️'
+    };
+    this.drawEmoji(icons[prop.type] ?? prop.icon, (prop.x + 0.5) * TILE_SIZE, (prop.y + 0.5) * TILE_SIZE, prop.type === 'stall' ? 40 : 30);
   }
 
   drawObstacle(obstacle, time) {
@@ -368,6 +431,19 @@ export class WorldView {
       }
       context.lineTo(x + width, y + height);
       context.stroke();
+      return;
+    }
+    if (obstacle.type === 'houseWall') {
+      context.fillStyle = '#3a2b22';
+      context.fillRect(x, y, width, height);
+      context.fillStyle = '#b7a47d';
+      context.fillRect(x + 3, y + 3, Math.max(0, width - 6), Math.max(0, height - 6));
+      context.fillStyle = '#6b4a32';
+      if (width >= height) {
+        context.fillRect(x, y + height - 7, width, 7);
+      } else {
+        context.fillRect(x + width - 7, y, 7, height);
+      }
       return;
     }
     if (obstacle.type === 'furniture') {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAVE_RETURN, GAME_VERSION, LOCATIONS, WORLD_MAPS } from '../public/src/data.js';
+import { CAVE_RETURN, GAME_VERSION, LOCATIONS } from '../public/src/data.js';
 import {
   createGame,
   enterDoor,
@@ -9,45 +9,59 @@ import {
   migrateGame,
   rest,
   startCombat,
+  talkTo,
   travelTo
 } from '../public/src/game.js';
 import { createCaveSeed, getWorldMap } from '../public/src/worldGeneration.js';
-import { getObjectWorldPosition, getSpawn3d, isPositionBlocked3d } from '../public/src/worldMath.js';
-import { getMapObjects, getObjectPixelPosition, isPositionBlocked } from '../public/src/world.js';
+import { getObjectWorldPosition, getSpawn3d, isPositionBlocked3d, moveAvatar3d } from '../public/src/worldMath.js';
+import { getMapObjects, getObjectPixelPosition, isPositionBlocked, moveAvatar } from '../public/src/world.js';
 
-test('les portes des maisons font entrer et ressortir sans consommer d’énergie', () => {
-  const initial = createGame('Aelin', 'ranger');
-  const energy = initial.player.energy;
-  let state = enterDoor(initial, 'maelisDoor');
-  assert.equal(state.player.position, 'maelisInterior');
-  assert.equal(state.player.energy, energy);
-  assert.equal(initial.player.position, 'village');
-  assert.deepEqual(state.player.avatar, WORLD_MAPS.maelisInterior.spawn);
-  assert.deepEqual(state.player.avatar3d, WORLD_MAPS.maelisInterior.spawn3d);
-  assert.equal(isPositionBlocked(getWorldMap(state, 'maelisInterior'), state.player.avatar.x, state.player.avatar.y), false);
-  assert.equal(isPositionBlocked3d(getWorldMap(state, 'maelisInterior'), state.player.avatar3d.x, state.player.avatar3d.z), false);
-  assert.equal(getMapObjects(state).find((object) => object.id === 'exit').label, 'Sortir · Porte de sortie');
-  assert.throws(() => travelTo(state, 'village'), /porte de sortie/);
-
-  state = enterDoor(state, 'exit');
+test('les trois maisons se traversent à pied sans changer de carte', () => {
+  const state = createGame('Aelin', 'ranger');
+  const map = getWorldMap(state, 'village');
   assert.equal(state.player.position, 'village');
-  assert.equal(state.player.energy, energy);
-  assert.deepEqual(state.player.avatar, { x: 168, y: 204, direction: 'down' });
-  assert.deepEqual(state.player.avatar3d, { x: -26, z: -6, yaw: Math.PI, pitch: 0 });
-  assert.throws(() => enterDoor(state, 'exit'), /Cette porte/);
+  assert.equal(map.structures.length, 3);
+  assert.ok(map.structures.every((structure) => structure.openInterior));
+  assert.equal(map.objects.some((object) => object.kind === 'door'), false);
+
+  for (const structure of map.structures) {
+    const door = structure.door;
+    let avatar = {
+      x: (door.x + 0.5) * 48,
+      y: (door.y + 1.5) * 48,
+      direction: 'up'
+    };
+    for (let step = 0; step < 8; step += 1) {
+      avatar = moveAvatar(map, avatar, 0, -12);
+    }
+    assert.equal(avatar.x, (door.x + 0.5) * 48, structure.variant);
+    assert.equal(avatar.y, (door.y - 0.5) * 48, structure.variant);
+    assert.equal(isPositionBlocked(map, avatar.x, avatar.y), false, structure.variant);
+
+    const outside = getObjectWorldPosition({ x: door.x, y: door.y + 1 }, map);
+    const inside = getObjectWorldPosition({ x: door.x, y: door.y - 1 }, map);
+    let avatar3d = { ...outside, yaw: 0, pitch: 0 };
+    for (let step = 0; step < 8; step += 1) {
+      avatar3d = moveAvatar3d(map, avatar3d, 0, -1);
+    }
+    assert.equal(avatar3d.x, inside.x, structure.variant);
+    assert.equal(avatar3d.z, inside.z, structure.variant);
+    assert.equal(isPositionBlocked3d(map, avatar3d.x, avatar3d.z), false, structure.variant);
+    assert.equal(state.player.position, 'village');
+  }
+  assert.throws(() => enterDoor(state, 'maelisDoor'), /Cette porte/);
   assert.throws(() => travelTo(state, 'maelisInterior'), /intérieur/);
 });
 
-test('l’auberge et le refuge permettent de se reposer dans leurs intérieurs', () => {
+test('l’auberge de la zone unique et le refuge permettent de se reposer', () => {
   let state = createGame('Aelin');
-  state = enterDoor(state, 'innDoor');
-  assert.equal(state.player.position, 'innInterior');
   const gold = state.player.gold;
   state = rest(state);
   assert.equal(state.day, 2);
   assert.equal(state.player.gold, gold - 8);
   assert.equal(state.player.energy, state.player.maxEnergy);
-  state = enterDoor(state, 'exit');
+  assert.equal(state.player.position, 'village');
+  assert.ok(getMapObjects(state).some((object) => object.kind === 'rest' && object.id === 'inn'));
 
   state.housing.owned = true;
   state = travelTo(state, 'home');
@@ -58,6 +72,21 @@ test('l’auberge et le refuge permettent de se reposer dans leurs intérieurs',
   state = rest(state);
   assert.equal(state.day, 3);
   assert.equal(state.player.gold, homeGold);
+});
+
+test('les PNJ, la ressource et le monstre du tutoriel utilisent les règles du village', () => {
+  const state = createGame('Aelin', 'ranger');
+  const talked = talkTo(state, 'maelis');
+  assert.equal(talked.player.position, 'village');
+  assert.equal(talked.relationships.maelis.points, 1);
+  const gathered = gatherResource(state, 'tutorialCrystal');
+  assert.equal(gathered.player.position, 'village');
+  assert.equal(getItemCount(gathered, 'caveCrystal'), 1);
+  assert.equal(gathered.player.energy, state.player.energy - 5);
+  const combat = startCombat(state, 'tutorialLurker');
+  assert.equal(combat.player.position, 'village');
+  assert.equal(combat.combat.enemyId, 'tutorialLurker');
+  assert.equal(combat.player.energy, state.player.energy - 5);
 });
 
 test('la grotte conserve sa graine par voyage, par la forêt et après migration', () => {

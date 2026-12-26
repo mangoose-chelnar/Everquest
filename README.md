@@ -30,13 +30,13 @@ Le dossier `dist/` est un artefact généré par `npm run build` ; ne pas le mod
 
 - **Vraie 3D à la première personne** avec Three.js/WebGL : caméra subjective, souris, modèles en volumes, lumières, ombres et brouillard.
 - **Village texturé et PNJ articulés** : pierre, bois, tuiles, tissu et pavés procéduraux, maisons à colombages, puits, étal, lanternes et animations au repos.
-- **Intérieurs et grotte procédurale** : quatre maisons à explorer par leurs portes, mobilier, repos dans l’auberge et le refuge, galeries connectées générées depuis une graine sauvegardée.
+- **Zone tutoriel continue** : village, trois maisons meublées et grotte procédurale accessibles à pied dans la même carte, sans écran de chargement. Les repères majeurs restent fixes ; les galeries varient avec la graine de la nouvelle partie et demeurent identiques dans sa sauvegarde.
 - Vue 2D de dessus conservée comme option avec le bouton **Vue 2D / Vue 3D** et repli automatique si WebGL est indisponible.
 - Choix initial entre trois classes : Gardien, Rôdeur et Mystique.
-- Six destinations, quatre intérieurs, cinq créatures, combats au tour par tour et compétences de classe.
+- Six destinations, six créatures, combats au tour par tour et compétences de classe.
 - Trois quêtes, relations persistantes, inventaire, équipement, boutique et progression par niveaux.
 - Maison achetable et quatre améliorations aux effets durables.
-- Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 à 3 et conservation de la graine de la grotte.
+- Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 à 4 et conservation des graines du tutoriel et de la grotte.
 - Interface responsive avec commandes clavier, souris et tactiles.
 
 ## Aperçu
@@ -65,7 +65,7 @@ Le dossier `dist/` est un artefact généré par `npm run build` ; ne pas le mod
 | `Échap` | Libérer la souris |
 | Pavé directionnel à l’écran | Se déplacer au tactile ou à la souris |
 
-En vue 2D, les déplacements restent identiques et un clic sur la carte interagit avec l’élément proche. Approchez-vous d’une porte puis utilisez `E` pour entrer ou sortir ; les actions rapides proposent aussi ces transitions. Les intérieurs ne sont pas des destinations de voyage rapide.
+En vue 2D, les déplacements restent identiques et un clic sur la carte interagit avec l’élément proche. Dans le tutoriel, traversez simplement les portes des trois maisons et le passage de la grotte : la position reste `village` et aucune carte n’est rechargée. Approchez-vous d’un PNJ, d’un lit, d’une ressource ou d’un monstre puis utilisez `E` pour interagir. Les portes à chargement restantes servent au refuge et à la grotte séparée de Brumebois.
 
 ## Commandes de combat
 
@@ -85,7 +85,7 @@ npm run check
 npm run build
 ```
 
-Les tests couvrent les classes, les combats, les quêtes, les migrations, les portes et leurs points d’arrivée, la connectivité de nombreuses graines procédurales, les collisions 2D/3D, les textures, les intérieurs, la grotte et les parcours de l’interface.
+Les tests couvrent les classes, les combats, les quêtes, les migrations, les portes et leurs points d’arrivée, la connectivité de 1 000 configurations du tutoriel, les chemins continus en 2D/3D, la persistance des graines, les collisions, les textures, les intérieurs, la grotte et les parcours de l’interface.
 
 ## Structure
 
@@ -96,6 +96,7 @@ Les tests couvrent les classes, les combats, les quêtes, les migrations, les po
 - `public/src/game.js` : règles, actions et migrations de sauvegarde.
 - `public/src/world3d.js` : scène WebGL, assemblage du monde et caméra à la première personne.
 - `public/src/worldGeneration.js` : génération déterministe de la grotte et sélection des cartes dynamiques.
+- `public/src/tutorialMap.js` : zone tutoriel continue, repères fixes et galeries procédurales connectées.
 - `public/src/worldTextures.js` : textures Canvas procédurales et cycle de vie des matériaux partagés.
 - `public/src/worldModels.js` : maisons, intérieurs, mobilier, grotte et PNJ articulés.
 - `public/src/worldMath.js` : déplacements, collisions et proximité 3D.

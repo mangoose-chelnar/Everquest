@@ -79,6 +79,32 @@ test('les maisons et le mobilier du village utilisent les nouveaux modèles text
   assert.equal(createBanner(art).getObjectByName('banner-cloth').material.side, THREE.DoubleSide);
 });
 
+test('une maison ouverte conserve ses murs et son toit sans bloquer le passage', (t) => {
+  const art = useArt(t);
+  const closed = createHouse(28, 24, art);
+  assert.equal(closed.userData.openInterior, false);
+  assert.ok(closed.getObjectByName('plaster-walls'));
+  assert.ok(closed.getObjectByName('wooden-door'));
+
+  const open = createHouse(28, 24, art, { openInterior: true, doorWidth: 4 });
+  assert.equal(open.userData.openInterior, true);
+  assert.equal(open.userData.doorWidth, 4);
+  assert.equal(open.getObjectByName('plaster-walls'), undefined);
+  assert.equal(open.getObjectByName('wooden-door'), undefined);
+  assert.equal(open.getObjectByName('door-frame'), undefined);
+  assert.equal(open.getObjectByName('door-handle'), undefined);
+  assert.ok(open.getObjectByName('interior-floor'));
+  assert.ok(open.getObjectByName('house-wall-back'));
+  assert.ok(open.getObjectByName('tiled-roof-front'));
+  let frontSegments = 0;
+  open.traverse((object) => {
+    if (object.name === 'house-wall-front') {
+      frontSegments += 1;
+    }
+  });
+  assert.equal(frontSegments, 2);
+});
+
 test('les PNJ ont un squelette, un visage, des vêtements et des accessoires de métier animés', (t) => {
   const art = useArt(t);
   const accessories = {
