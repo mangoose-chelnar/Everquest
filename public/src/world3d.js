@@ -59,6 +59,9 @@ export class World3D {
     this.lastTime = 0;
     this.nearbyKey = null;
     this.moveBob = 0;
+    this.lookPointer = null;
+    this.suppressClick = false;
+    this.pointerLockFailed = false;
     this.prompt = document.querySelector('#world-prompt');
     this.scene = new THREE.Scene();
     const skyColor = new THREE.Color(this.map.sky ?? this.map.ground);
@@ -78,7 +81,7 @@ export class World3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.className = 'world-3d-canvas';
     this.renderer.domElement.tabIndex = 0;
-    this.renderer.domElement.setAttribute('aria-label', 'Monde 3D à la première personne. Cliquez pour regarder avec la souris.');
+    this.renderer.domElement.setAttribute('aria-label', 'Monde 3D à la première personne. Cliquez ou glissez pour regarder avec la souris.');
     this.container.appendChild(this.renderer.domElement);
     this.animatedObjects = [];
     this.animatedNPCs = [];
@@ -87,7 +90,11 @@ export class World3D {
     this.handleBlur = this.handleBlur.bind(this);
     this.handleMouseMove = this.handleMouseMove.bind(this);
     this.handleCanvasClick = this.handleCanvasClick.bind(this);
+    this.handlePointerDown = this.handlePointerDown.bind(this);
+    this.handlePointerMove = this.handlePointerMove.bind(this);
+    this.handlePointerUp = this.handlePointerUp.bind(this);
     this.handlePointerLockChange = this.handlePointerLockChange.bind(this);
+    this.handlePointerLockError = this.handlePointerLockError.bind(this);
     this.animate = this.animate.bind(this);
     this.resize = this.resize.bind(this);
     this.buildLighting();
@@ -104,7 +111,12 @@ export class World3D {
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('mousemove', this.handleMouseMove);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
+    document.addEventListener('pointerlockerror', this.handlePointerLockError);
     this.renderer.domElement.addEventListener('click', this.handleCanvasClick);
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.handlePointerUp);
     if ('ResizeObserver' in window) {
       this.resizeObserver = new window.ResizeObserver(this.resize);
       this.resizeObserver.observe(this.container);
@@ -123,7 +135,12 @@ export class World3D {
     window.removeEventListener('resize', this.resize);
     document.removeEventListener('mousemove', this.handleMouseMove);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
+    document.removeEventListener('pointerlockerror', this.handlePointerLockError);
     this.renderer.domElement.removeEventListener('click', this.handleCanvasClick);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
+    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
+    this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerUp);
     this.resizeObserver?.disconnect();
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
@@ -650,28 +667,98 @@ export class World3D {
     }
   }
 
+  rotateLook(dx, dy, sensitivity = 0.0022) {
+    this.avatar.yaw -= dx * sensitivity;
+    this.avatar.pitch = Math.max(-0.85, Math.min(0.85, this.avatar.pitch - dy * sensitivity));
+    this.callbacks.onMove?.(this.avatar);
+    this.updateCamera();
+  }
+
   handleMouseMove(event) {
     if (document.pointerLockElement !== this.renderer.domElement || this.state.combat) {
       return;
     }
-    this.avatar.yaw -= event.movementX * 0.0022;
-    this.avatar.pitch = Math.max(-0.85, Math.min(0.85, this.avatar.pitch - event.movementY * 0.0022));
-    this.callbacks.onMove?.(this.avatar);
-    this.updateCamera();
+    this.rotateLook(event.movementX, event.movementY);
+  }
+
+  handlePointerDown(event) {
+    if (this.state.combat || event.button !== 0 || document.pointerLockElement === this.renderer.domElement) {
+      return;
+    }
+    this.lookPointer = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      startX: event.clientX,
+      startY: event.clientY,
+      distance: 0
+    };
+    this.suppressClick = false;
+    this.renderer.domElement.setPointerCapture?.(event.pointerId);
+  }
+
+  handlePointerMove(event) {
+    const pointer = this.lookPointer;
+    if (this.state.combat || !pointer || pointer.id !== event.pointerId || document.pointerLockElement === this.renderer.domElement) {
+      this.lookPointer = null;
+      return;
+    }
+    const dx = event.clientX - pointer.x;
+    const dy = event.clientY - pointer.y;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    pointer.distance = Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY);
+    if (pointer.distance > 3) {
+      this.rotateLook(dx, dy, 0.004);
+      event.preventDefault();
+    }
+  }
+
+  handlePointerUp(event) {
+    const pointer = this.lookPointer;
+    if (!pointer || pointer.id !== event.pointerId) {
+      return;
+    }
+    this.suppressClick = pointer.distance > 4;
+    this.lookPointer = null;
+    if (this.renderer.domElement.hasPointerCapture?.(event.pointerId)) {
+      this.renderer.domElement.releasePointerCapture?.(event.pointerId);
+    }
   }
 
   handleCanvasClick() {
     if (this.state.combat) {
       return;
     }
-    if (document.pointerLockElement !== this.renderer.domElement) {
-      this.renderer.domElement.requestPointerLock();
+    if (this.suppressClick) {
+      this.suppressClick = false;
+      return;
+    }
+    if (document.pointerLockElement !== this.renderer.domElement && !this.pointerLockFailed) {
+      try {
+        const request = this.renderer.domElement.requestPointerLock();
+        request?.catch(() => this.handlePointerLockError());
+      } catch {
+        this.handlePointerLockError();
+      }
     } else {
       this.interact();
     }
   }
 
   handlePointerLockChange() {
+    this.lookPointer = null;
+    if (document.pointerLockElement === this.renderer.domElement) {
+      this.pointerLockFailed = false;
+    }
+    this.nearbyKey = null;
+    this.updatePrompt();
+  }
+
+  handlePointerLockError() {
+    this.pointerLockFailed = true;
+    this.lookPointer = null;
+    this.suppressClick = false;
     this.nearbyKey = null;
     this.updatePrompt();
   }
@@ -772,7 +859,9 @@ export class World3D {
         ? `${nearby.icon} ${nearby.label} — touche E ou cliquez pour interagir.`
         : locked
           ? 'Souris : regarder · ZQSD / WASD : avancer · E : interagir · Échap : libérer la souris'
-          : 'Cliquez sur la vue 3D pour regarder avec la souris · ZQSD / WASD pour vous déplacer';
+          : this.pointerLockFailed
+            ? 'Glissez dans la vue pour pivoter · ZQSD / WASD : avancer · E ou clic : interagir'
+            : 'Cliquez pour capturer la souris ou glissez pour pivoter · ZQSD / WASD pour vous déplacer';
     this.prompt.classList.toggle('is-active', Boolean(nearby));
     this.highlight.visible = Boolean(nearby);
     if (nearby) {

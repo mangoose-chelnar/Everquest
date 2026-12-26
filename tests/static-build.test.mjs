@@ -41,6 +41,9 @@ test('le build statique est autonome et compatible avec le chemin GitHub Pages',
   assert.equal(new URL(importMap.imports.three, pagesBase).pathname, '/Everquest/vendor/three/three.module.min.js');
   assert.equal((await stat(path.join(outputDir, '.nojekyll'))).isFile(), true);
   assert.equal((await stat(path.join(outputDir, 'vendor', 'three', 'LICENSE'))).isFile(), true);
+  const css = await readFile(path.join(outputDir, 'styles.css'), 'utf8');
+  assert.match(css, /#world-canvas\s*\{[^}]*aspect-ratio:\s*auto;/s);
+  assert.match(css, /\.world-3d-canvas\s*\{[^}]*touch-action:\s*none;/s);
 
   const javascriptFiles = await collectJavaScriptFiles(path.join(outputDir, 'src'));
   assert.ok(javascriptFiles.length >= 9);

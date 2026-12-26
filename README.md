@@ -57,8 +57,9 @@ Le dossier `dist/` est un artefact généré par `npm run build` ; ne pas le mod
 
 | Commande | Action |
 | --- | --- |
-| Clic sur la vue | Capturer la souris pour regarder autour |
-| Souris | Orienter la caméra |
+| Clic sur la vue | Capturer la souris si le navigateur l’autorise |
+| Glisser dans la vue | Pivoter la caméra, notamment si la capture de souris est refusée |
+| Souris | Orienter la caméra pendant la capture ou le glisser |
 | `Z` `Q` `S` `D`, `W` `A` `S` `D` ou flèches | Se déplacer dans le monde |
 | `E`, `Espace` ou clic pendant la capture | Interagir avec l’élément proche |
 | `Échap` | Libérer la souris |

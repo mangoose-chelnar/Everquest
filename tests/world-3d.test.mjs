@@ -5,7 +5,7 @@ import { getObjectWorldPosition } from '../public/src/worldMath.js';
 import { World3D } from '../public/src/world3d.js';
 import { createCanvasMock } from './helpers/canvasMock.mjs';
 
-test('la scène Three.js construit le monde et anime la caméra sans erreur de matériau', () => {
+test('la scène Three.js construit le monde et anime la caméra sans erreur de matériau', async () => {
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args.join(' '));
@@ -76,6 +76,11 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
       destroyed += 1;
     }
   });
+  let pointerRequests = 0;
+  domElement.requestPointerLock = () => {
+    pointerRequests += 1;
+    return Promise.reject(new Error('Pointer lock refusé'));
+  };
 
   try {
     let meshCount = 0;
@@ -126,6 +131,25 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
     view.updatePrompt();
     assert.equal(view.highlight.visible, true);
     assert.match(prompt.textContent, /Parler à Maelis/);
+
+    view.avatar = { x: 0, z: 8, yaw: 0, pitch: 0 };
+    view.nearbyKey = null;
+    view.handlePointerDown({ pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+    view.handlePointerMove({ pointerId: 1, clientX: 40, clientY: 30, preventDefault() {} });
+    view.handlePointerUp({ pointerId: 1 });
+    assert.equal(view.avatar.yaw, -0.12);
+    assert.equal(view.avatar.pitch, -0.08);
+    assert.equal(view.suppressClick, true);
+    view.handleCanvasClick();
+    assert.equal(pointerRequests, 0);
+    view.handleCanvasClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(pointerRequests, 1);
+    assert.equal(view.pointerLockFailed, true);
+    assert.match(prompt.textContent, /Glissez dans la vue pour pivoter/);
+    view.handleCanvasClick();
+    assert.equal(pointerRequests, 1);
     assert.deepEqual(warnings, []);
   } finally {
     view.destroy();

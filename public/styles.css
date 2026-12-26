@@ -2210,7 +2210,7 @@ input {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 20 / 11;
+  aspect-ratio: auto;
   outline: none;
   cursor: crosshair;
   touch-action: none;
@@ -2494,6 +2494,7 @@ input {
   height: 100% !important;
   outline: none;
   cursor: crosshair;
+  touch-action: none;
 }
 
 .world-3d-canvas:focus-visible {
