@@ -3,7 +3,9 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.join(rootDir, 'public');
+const threeBuildDir = path.join(rootDir, 'node_modules', 'three', 'build');
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -15,10 +17,15 @@ const contentTypes = {
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? '/', 'http://localhost');
-    const pathname = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
-    const filePath = path.resolve(publicDir, `.${pathname}`);
+    let pathname = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+    let baseDir = publicDir;
+    if (pathname.startsWith('/vendor/three/')) {
+      pathname = pathname.slice('/vendor/three'.length);
+      baseDir = threeBuildDir;
+    }
+    const filePath = path.resolve(baseDir, `.${pathname}`);
 
-    if (!filePath.startsWith(`${publicDir}${path.sep}`)) {
+    if (!filePath.startsWith(`${baseDir}${path.sep}`)) {
       response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
       response.end('Accès refusé');
       return;

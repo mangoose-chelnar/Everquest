@@ -56,15 +56,19 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
   });
   assert.match(app.innerHTML, /Aelin/);
   assert.match(app.innerHTML, /Brumeval/);
-  assert.match(app.innerHTML, /world-canvas/);
+  assert.match(app.innerHTML, /world-3d/);
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.name, 'Aelin');
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.classId, 'ranger');
-  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).version, 2);
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).version, 3);
 
   function click(action, id) {
     const button = { dataset: { action, id }, disabled: false };
     appListeners.click({ target: { closest: () => button } });
   }
+
+  click('set-view', '2d');
+  assert.match(app.innerHTML, /world-canvas/);
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.viewMode, '2d');
 
   click('talk', 'maelis');
   assert.match(app.innerHTML, /Remèdes de Maelis/);

@@ -62,13 +62,13 @@ test('l’écran de migration permet de choisir une classe sans effacer la parti
   });
 
   const saved = JSON.parse(storage.get('brumeval.save.v1'));
-  assert.equal(saved.version, 2);
+  assert.equal(saved.version, 3);
   assert.equal(saved.player.classId, 'mystic');
   assert.equal(saved.player.name, 'Ancien');
   assert.equal(saved.player.gold, 123);
   assert.equal(saved.quests.herbs.status, 'completed');
   assert.equal(saved.stats.questsCompleted, 1);
   assert.equal(saved.player.equipment.weapon, 'rustyBlade');
-  assert.match(app.innerHTML, /world-canvas/);
+  assert.match(app.innerHTML, /world-3d/);
   assert.doesNotMatch(app.innerHTML, /migration-form/);
 });

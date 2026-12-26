@@ -1,4 +1,4 @@
-export const GAME_VERSION = 2;
+export const GAME_VERSION = 3;
 export const TRAVEL_COST = 4;
 export const COMBAT_ENTRY_COST = 5;
 export const INN_COST = 8;

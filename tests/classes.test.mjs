@@ -17,6 +17,8 @@ test('chaque classe possède ses statistiques, son équipement et son avatar', (
     assert.equal(state.player.defense, heroClass.defense);
     assert.equal(state.player.equipment.weapon, heroClass.weapon);
     assert.deepEqual(state.player.avatar, WORLD_MAPS.village.spawn);
+    assert.equal(state.player.viewMode, '3d');
+    assert.ok(state.player.avatar3d);
   }
   assert.throws(() => createGame('Aelin', 'inconnue'), /classe/);
 });
@@ -81,6 +83,8 @@ test('les sauvegardes version 1 sont migrées sans perdre la progression', () =>
   assert.equal(migrated.player.classId, 'guardian');
   assert.equal(migrated.player.health, 77);
   assert.deepEqual(migrated.player.avatar, WORLD_MAPS.village.spawn);
+  assert.equal(migrated.player.viewMode, '3d');
+  assert.ok(migrated.player.avatar3d);
   assert.equal(migrateGame({ version: 99, player: {} }), null);
 });
 

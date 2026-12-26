@@ -15,6 +15,7 @@ import {
   TRAVEL_COST,
   WORLD_MAPS
 } from './data.js';
+import { getSpawn3d } from './worldMath.js';
 
 export class GameError extends Error {
   constructor(message) {
@@ -149,6 +150,8 @@ export function createGame(playerName, classId = 'guardian') {
       defense: heroClass.defense,
       position: 'village',
       avatar: { ...WORLD_MAPS.village.spawn },
+      avatar3d: getSpawn3d(WORLD_MAPS.village),
+      viewMode: '3d',
       inventory: { potion: 2 },
       equipment: { weapon: heroClass.weapon, armor: heroClass.armor },
       trackedQuest: null
@@ -167,7 +170,7 @@ export function createGame(playerName, classId = 'guardian') {
 }
 
 export function migrateGame(saved) {
-  if (!saved?.player || ![1, GAME_VERSION].includes(saved.version)) {
+  if (!saved?.player || ![1, 2, GAME_VERSION].includes(saved.version)) {
     return null;
   }
   const next = copyState(saved);
@@ -177,6 +180,10 @@ export function migrateGame(saved) {
   }
   const map = WORLD_MAPS[next.player.position] ?? WORLD_MAPS.village;
   next.player.avatar = { ...map.spawn, ...next.player.avatar };
+  next.player.avatar3d = { ...getSpawn3d(map), ...next.player.avatar3d };
+  if (!['2d', '3d'].includes(next.player.viewMode)) {
+    next.player.viewMode = '3d';
+  }
   return next;
 }
 
@@ -210,6 +217,15 @@ function assertNoCombat(state) {
   }
 }
 
+export function setViewMode(state, mode) {
+  if (!['2d', '3d'].includes(mode)) {
+    fail('Ce mode de vue n’existe pas.');
+  }
+  const next = copyState(state);
+  next.player.viewMode = mode;
+  return next;
+}
+
 export function travelTo(state, locationId) {
   const next = copyState(state);
   assertNoCombat(next);
@@ -229,6 +245,7 @@ export function travelTo(state, locationId) {
   next.player.energy -= TRAVEL_COST;
   next.player.position = locationId;
   next.player.avatar = { ...WORLD_MAPS[locationId].spawn };
+  next.player.avatar3d = getSpawn3d(WORLD_MAPS[locationId]);
   addLog(next, `Voyage vers ${location.name} (−${TRAVEL_COST} énergie).`);
   return next;
 }
@@ -438,6 +455,7 @@ function handleDefeat(state) {
   state.player.gold -= lostGold;
   state.player.position = 'village';
   state.player.avatar = { ...WORLD_MAPS.village.spawn };
+  state.player.avatar3d = getSpawn3d(WORLD_MAPS.village);
   state.player.health = Math.round(state.player.maxHealth * 0.6);
   state.player.energy = Math.round(state.player.maxEnergy * 0.5);
   state.combat = null;
