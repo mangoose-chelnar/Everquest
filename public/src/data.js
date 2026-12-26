@@ -1,4 +1,4 @@
-export const GAME_VERSION = 3;
+export const GAME_VERSION = 4;
 export const TRAVEL_COST = 4;
 export const COMBAT_ENTRY_COST = 5;
 export const INN_COST = 8;
@@ -96,6 +96,13 @@ export const LOCATIONS = {
     scene: 'forest',
     description: 'Des arbres anciens retiennent une brume argentée. Des crocs marquent les sentiers et quelque chose observe entre les fougères.'
   },
+  cave: {
+    name: 'Grotte des Échos',
+    icon: '🕳️',
+    danger: 'Danger élevé',
+    scene: 'cave',
+    description: 'Des galeries procédurales creusent la colline. La graine de votre partie conserve la même grotte à chaque visite.'
+  },
   lake: {
     name: 'Lac Mirassin',
     icon: '💧',
@@ -117,6 +124,39 @@ export const LOCATIONS = {
     scene: 'home',
     requiresHousing: true,
     description: 'Votre propre toit dans le val. Un endroit pour récupérer, cultiver vos simples et recevoir vos compagnons.'
+  },
+  maelisInterior: {
+    name: 'Maison de Maelis',
+    icon: '🌿',
+    danger: 'Intérieur · Sanctuaire',
+    scene: 'interior',
+    hidden: true,
+    description: 'Des simples suspendues, des récits annotés et une tisane qui embaume la pièce.'
+  },
+  brannInterior: {
+    name: 'Atelier de Brann',
+    icon: '🪓',
+    danger: 'Intérieur · Sanctuaire',
+    scene: 'interior',
+    hidden: true,
+    description: 'L’odeur du bois frais répond à celle de la résine. Les outils sont rangés le long des murs.'
+  },
+  innInterior: {
+    name: 'Auberge du Cerf',
+    icon: '🛏️',
+    danger: 'Intérieur · Sanctuaire',
+    scene: 'interior',
+    hidden: true,
+    description: 'Une salle commune chaleureuse et une chambre prête à vous accueillir.'
+  },
+  homeInterior: {
+    name: 'Intérieur de votre refuge',
+    icon: '🏡',
+    danger: 'Intérieur · Sanctuaire',
+    scene: 'interior',
+    hidden: true,
+    requiresHousing: true,
+    description: 'Votre propre toit, avec une vraie porte à franchir et un endroit pour passer la nuit.'
   }
 };
 
@@ -182,6 +222,14 @@ export const ITEMS = {
     price: 0,
     sellPrice: 0,
     description: 'Un fragment lumineux capable de réveiller la cloche du village.'
+  },
+  caveCrystal: {
+    name: 'Cristal des Échos',
+    icon: '💎',
+    type: 'loot',
+    price: 0,
+    sellPrice: 14,
+    description: 'Un cristal qui restitue faiblement les sons de la grotte.'
   },
   rustyBlade: {
     name: 'Lame rouillée',
@@ -275,6 +323,18 @@ export const ENEMIES = {
     gold: 18,
     drops: { ancientWood: 2 }
   },
+  caveLurker: {
+    name: 'Rôdeur des Échos',
+    icon: '🕷️',
+    location: 'cave',
+    level: 2,
+    health: 58,
+    attack: 12,
+    defense: 3,
+    xp: 45,
+    gold: 22,
+    drops: { caveCrystal: 1 }
+  },
   spirit: {
     name: 'Esprit des roseaux',
     icon: '👻',
@@ -319,6 +379,15 @@ export const RESOURCES = {
     quantity: 2,
     energy: 6,
     description: 'Ramasser deux branches de bois de brume.'
+  },
+  caveCrystal: {
+    name: 'Cristaux sonores',
+    icon: '💎',
+    location: 'cave',
+    item: 'caveCrystal',
+    quantity: 1,
+    energy: 7,
+    description: 'Détacher un cristal des Échos sans éveiller les éboulis.'
   }
 };
 
@@ -406,6 +475,56 @@ export const RELATIONSHIP_LEVELS = [
   { minimum: 8, name: 'Compagnon' }
 ];
 
+const INTERIOR_SPAWN = { x: 288, y: 336, direction: 'up' };
+const INTERIOR_SPAWN_3D = { x: 0, z: 10, yaw: 0, pitch: 0 };
+
+export const CAVE_RETURN = {
+  spawn: { x: 888, y: 504, direction: 'down' },
+  spawn3d: { x: 34, z: 20, yaw: Math.PI, pitch: 0 }
+};
+
+function createInteriorMap({ target, returnSpawn, returnSpawn3d, obstacles, decorations, objects }) {
+  return {
+    cols: 12,
+    rows: 9,
+    ground: '#6a4f35',
+    accent: '#d8b76e',
+    scene: 'interior',
+    indoor: true,
+    texture: 'wood',
+    ceiling: 3.4,
+    sky: '#2b211b',
+    fogNear: 12,
+    fogFar: 45,
+    spawn: { ...INTERIOR_SPAWN },
+    spawn3d: { ...INTERIOR_SPAWN_3D },
+    obstacles: [
+      { x: 0, y: 0, w: 12, h: 1, type: 'wall' },
+      { x: 0, y: 1, w: 1, h: 8, type: 'wall' },
+      { x: 11, y: 1, w: 1, h: 8, type: 'wall' },
+      { x: 0, y: 8, w: 5, h: 1, type: 'wall' },
+      { x: 7, y: 8, w: 5, h: 1, type: 'wall' },
+      ...obstacles
+    ],
+    decorations,
+    objects: [
+      {
+        kind: 'door',
+        id: 'exit',
+        name: 'Porte de sortie',
+        icon: '🚪',
+        exit: true,
+        x: 5.5,
+        y: 7.5,
+        target,
+        targetSpawn: returnSpawn,
+        targetSpawn3d: returnSpawn3d
+      },
+      ...objects
+    ]
+  };
+}
+
 export const WORLD_MAPS = {
   village: {
     cols: 20,
@@ -429,7 +548,18 @@ export const WORLD_MAPS = {
       { kind: 'npc', id: 'maelis', x: 5, y: 4 },
       { kind: 'npc', id: 'brann', x: 14, y: 4 },
       { kind: 'npc', id: 'lyra', x: 10, y: 3 },
-      { kind: 'rest', id: 'inn', name: 'Auberge du Cerf', icon: '🛏️', x: 17, y: 8 }
+      {
+        kind: 'door', id: 'maelisDoor', name: 'Maison de Maelis', icon: '🚪', x: 3, y: 3,
+        target: 'maelisInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
+      },
+      {
+        kind: 'door', id: 'brannDoor', name: 'Atelier de Brann', icon: '🚪', x: 16, y: 3,
+        target: 'brannInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
+      },
+      {
+        kind: 'door', id: 'innDoor', name: 'Auberge du Cerf', icon: '🚪', x: 16.5, y: 8,
+        target: 'innInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
+      }
     ]
   },
   forest: {
@@ -455,7 +585,8 @@ export const WORLD_MAPS = {
     objects: [
       { kind: 'resource', id: 'ancientWood', x: 4, y: 8 },
       { kind: 'enemy', id: 'wolf', x: 7, y: 3 },
-      { kind: 'enemy', id: 'boar', x: 15, y: 4 }
+      { kind: 'enemy', id: 'boar', x: 15, y: 4 },
+      { kind: 'door', id: 'caveEntrance', name: 'Grotte des Échos', icon: '🕳️', x: 18, y: 9, target: 'cave' }
     ]
   },
   lake: {
@@ -518,7 +649,93 @@ export const WORLD_MAPS = {
       { icon: '🔥', x: 12, y: 6 }
     ],
     objects: [
-      { kind: 'rest', id: 'home', name: 'Votre refuge', icon: '🛏️', x: 10, y: 4 }
+      {
+        kind: 'door', id: 'homeDoor', name: 'Votre refuge', icon: '🚪', x: 9.5, y: 4,
+        target: 'homeInterior', targetSpawn: { ...INTERIOR_SPAWN }, targetSpawn3d: { ...INTERIOR_SPAWN_3D }
+      }
     ]
   }
 };
+
+Object.assign(WORLD_MAPS, {
+  cave: {
+    cols: 24,
+    rows: 16,
+    ground: '#27252d',
+    accent: '#9b8ac4',
+    scene: 'cave',
+    procedural: true,
+    indoor: true,
+    underground: true,
+    texture: 'stone',
+    ceiling: 4.5,
+    sky: '#11131a',
+    fogNear: 7,
+    fogFar: 34,
+    spawn: { x: 552, y: 648, direction: 'up' },
+    obstacles: [],
+    decorations: [],
+    objects: []
+  },
+  maelisInterior: createInteriorMap({
+    target: 'village',
+    returnSpawn: { x: 168, y: 204, direction: 'down' },
+    returnSpawn3d: { x: -26, z: -6, yaw: Math.PI, pitch: 0 },
+    obstacles: [
+      { x: 1, y: 1, w: 3, h: 1, type: 'furniture', variant: 'shelf' },
+      { x: 7, y: 2, w: 2, h: 2, type: 'furniture', variant: 'table' },
+      { x: 1, y: 5, w: 1, h: 2, type: 'furniture', variant: 'fireplace' }
+    ],
+    decorations: [
+      { icon: '🌿', x: 4, y: 2 }, { icon: '📜', x: 8, y: 5 }, { icon: '🕯️', x: 5, y: 1 }
+    ],
+    objects: []
+  }),
+  brannInterior: createInteriorMap({
+    target: 'village',
+    returnSpawn: { x: 792, y: 204, direction: 'down' },
+    returnSpawn3d: { x: 26, z: -6, yaw: Math.PI, pitch: 0 },
+    obstacles: [
+      { x: 1, y: 1, w: 3, h: 1, type: 'furniture', variant: 'shelf' },
+      { x: 6, y: 2, w: 3, h: 2, type: 'furniture', variant: 'table' },
+      { x: 9, y: 5, w: 1, h: 2, type: 'furniture', variant: 'fireplace' }
+    ],
+    decorations: [
+      { icon: '🔨', x: 4, y: 2 }, { icon: '🪵', x: 8, y: 5 }, { icon: '🕯️', x: 5, y: 1 }
+    ],
+    objects: []
+  }),
+  innInterior: createInteriorMap({
+    target: 'village',
+    returnSpawn: { x: 816, y: 444, direction: 'down' },
+    returnSpawn3d: { x: 28, z: 15, yaw: Math.PI, pitch: 0 },
+    obstacles: [
+      { x: 1, y: 1, w: 4, h: 1, type: 'furniture', variant: 'counter' },
+      { x: 2, y: 4, w: 2, h: 2, type: 'furniture', variant: 'table' },
+      { x: 8, y: 3, w: 2, h: 2, type: 'furniture', variant: 'table' },
+      { x: 9, y: 1, w: 1, h: 2, type: 'furniture', variant: 'fireplace' }
+    ],
+    decorations: [
+      { icon: '🍲', x: 5, y: 2 }, { icon: '🕯️', x: 6, y: 4 }, { icon: '🛏️', x: 2, y: 6 }
+    ],
+    objects: [
+      { kind: 'rest', id: 'inn', name: 'Chambre du Cerf', icon: '🛏️', x: 2, y: 6 }
+    ]
+  }),
+  homeInterior: createInteriorMap({
+    target: 'home',
+    returnSpawn: { x: 480, y: 252, direction: 'down' },
+    returnSpawn3d: { x: 0, z: -1, yaw: Math.PI, pitch: 0 },
+    obstacles: [
+      { x: 7, y: 2, w: 2, h: 2, type: 'furniture', variant: 'table' },
+      { x: 8, y: 5, w: 2, h: 1, type: 'furniture', variant: 'shelf' },
+      { x: 1, y: 5, w: 1, h: 2, type: 'furniture', variant: 'fireplace' }
+    ],
+    decorations: [
+      { icon: '🔥', x: 4, y: 2 }, { icon: '🕯️', x: 5, y: 1 }, { icon: '📜', x: 8, y: 4 }
+    ],
+    objects: [
+      { kind: 'rest', id: 'home', name: 'Votre couche', icon: '🛏️', x: 2, y: 2 }
+    ]
+  })
+});

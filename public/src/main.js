@@ -21,6 +21,7 @@ import {
   combatAction,
   completeQuest,
   createGame,
+  enterDoor,
   gatherResource,
   getAttack,
   getDefense,
@@ -40,7 +41,7 @@ import {
   travelTo,
   useItem
 } from './game.js';
-import { WorldView } from './world.js';
+import { getMapObjects, WorldView } from './world.js';
 import { World3D } from './world3d.js';
 
 const STORAGE_KEY = 'brumeval.save.v1';
@@ -265,6 +266,8 @@ function renderDialogue() {
 
 function renderLocationActions() {
   const position = state.player.position;
+  const doors = getMapObjects(state).filter((object) => object.kind === 'door').map((object) => `
+    <article class="action-card"><div class="action-card-icon">${object.icon}</div><div class="action-card-copy"><h3>${object.name}</h3><p>${object.exit ? 'Revenir au lieu précédent.' : 'Franchir le passage et explorer ce lieu.'}</p></div><button class="button button-secondary" data-action="enter-door" data-id="${object.id}">${object.exit ? 'Sortir' : 'Entrer'}</button></article>`).join('');
   const npcs = Object.entries(NPCS).filter(([, npc]) => npc.location === position).map(([npcId, npc]) => {
     const relationship = getRelationship(state, npcId);
     return `<article class="action-card"><div class="action-card-icon">${npc.icon}</div><div class="action-card-copy"><h3>${npc.name}</h3><p>${npc.role}</p><span class="relation-chip">💞 ${relationship.name} · ${relationship.points} pts</span></div><button class="button button-secondary" data-action="talk" data-id="${npcId}">Parler</button></article>`;
@@ -274,13 +277,13 @@ function renderLocationActions() {
   const enemies = Object.entries(ENEMIES).filter(([, enemy]) => enemy.location === position).map(([enemyId, enemy]) => `
     <article class="action-card action-card-danger"><div class="action-card-icon">${enemy.icon}</div><div class="action-card-copy"><h3>${enemy.name}</h3><p>Niveau ${enemy.level} · ${enemy.health} PV · ${enemy.xp} XP</p><span class="cost-chip">⚡ ${COMBAT_ENTRY_COST} énergie · ● ${enemy.gold}</span></div><button class="button button-danger" data-action="start-combat" data-id="${enemyId}">Combattre</button></article>`).join('');
   let restCard = '';
-  if (position === 'village') {
+  if (['village', 'innInterior'].includes(position)) {
     restCard = `<article class="action-card"><div class="action-card-icon">🛏️</div><div class="action-card-copy"><h3>Auberge du Cerf</h3><p>Récupérez toute votre vie et votre énergie. Un nouveau jour commence.</p><span class="cost-chip">● ${INN_COST} pièces</span></div><button class="button button-secondary" data-action="rest">Se reposer</button></article>`;
   }
-  if (position === 'home') {
+  if (['home', 'homeInterior'].includes(position)) {
     restCard = `<article class="action-card"><div class="action-card-icon">🛏️</div><div class="action-card-copy"><h3>Votre refuge</h3><p>Passez une nuit gratuite${state.housing.upgrades.includes('garden') ? ' et récoltez le produit du jardin' : ''}.</p><span class="cost-chip">Repos gratuit</span></div><button class="button button-secondary" data-action="rest">Passer la nuit</button></article>`;
   }
-  const content = npcs + resources + enemies + restCard;
+  const content = npcs + resources + enemies + doors + restCard;
   return content || '<div class="empty-state"><span>🍃</span><p>Ce lieu est paisible. Explorez une autre destination sur la carte.</p></div>';
 }
 
@@ -288,13 +291,14 @@ function renderWorld() {
   const location = LOCATIONS[state.player.position];
   const is3d = state.player.viewMode !== '2d';
   const targetMode = is3d ? '2d' : '3d';
+  const seedLabel = state.player.position === 'cave' ? ` Graine procédurale : ${state.world.caveSeed}.` : '';
   const view = is3d
     ? `<div class="world-3d-wrap"><div id="world-3d" class="world-3d" aria-label="Monde 3D de ${location.name} à la première personne"></div><span class="world-view-badge">${location.icon} VRAIE 3D · 1ÈRE PERSONNE</span></div>`
     : `<div class="world-canvas-wrap"><canvas id="world-canvas" width="960" height="528" tabindex="0" aria-label="Carte 2D de ${location.name}. Déplacez votre héros avec ZQSD, WASD ou les flèches, puis appuyez sur E pour interagir."></canvas><span class="world-view-badge">${location.icon} VUE DE DESSUS</span></div>`;
   return `
     <section class="world-panel panel">
       <div class="world-heading"><div><p class="eyebrow">EXPLORATION ${is3d ? '3D · 1ÈRE PERSONNE' : '2D · 3ÈME PERSONNE'}</p><h1>${location.name}</h1></div><div class="world-heading-actions"><span class="status-chip">${location.danger}</span><button class="button button-quiet view-toggle" data-action="set-view" data-id="${targetMode}">${is3d ? '🗺️ Vue 2D' : '🧊 Vue 3D'}</button></div></div>
-      <p class="world-description">${location.description}</p>
+      <p class="world-description">${location.description}${seedLabel}</p>
       ${view}
       <div id="world-prompt" class="world-prompt" aria-live="polite">${is3d ? 'Cliquez sur la vue 3D pour regarder avec la souris · ZQSD / WASD pour vous déplacer' : 'ZQSD, WASD ou flèches pour vous déplacer · E pour interagir'}</div>
       <div class="world-controls">
@@ -313,7 +317,8 @@ function renderWorld() {
 function renderLocation() {
   const interactions = Object.values(NPCS).filter((npc) => npc.location === state.player.position).length
     + Object.values(RESOURCES).filter((resource) => resource.location === state.player.position).length
-    + Object.values(ENEMIES).filter((enemy) => enemy.location === state.player.position).length;
+    + Object.values(ENEMIES).filter((enemy) => enemy.location === state.player.position).length
+    + getMapObjects(state).filter((object) => object.kind === 'door').length;
   return `${renderWorld()}${state.combat ? '' : `${renderDialogue()}
     <section class="actions-section"><div class="section-heading"><div><p class="eyebrow">ACTIONS RAPIDES</p><h2>Points d’intérêt</h2></div><span>${interactions} interactions</span></div><div class="action-list">${renderLocationActions()}</div></section>`}`;
 }
@@ -344,11 +349,12 @@ function renderCombat() {
 }
 
 function renderWorldMap() {
-  const destinations = Object.entries(LOCATIONS).map(([locationId, location]) => {
+  const mustUseDoor = Boolean(LOCATIONS[state.player.position]?.hidden);
+  const destinations = Object.entries(LOCATIONS).filter(([, location]) => !location.hidden).map(([locationId, location]) => {
     const current = state.player.position === locationId;
     const locked = location.requiresHousing && !state.housing.owned;
-    const label = current ? 'Vous êtes ici' : locked ? '🔒 Cabane requise' : `Voyager · ⚡ ${TRAVEL_COST}`;
-    return `<button class="destination ${current ? 'is-current' : ''}" data-action="travel" data-id="${locationId}" ${current || locked || state.combat ? 'disabled' : ''}><span class="destination-icon">${location.icon}</span><span><strong>${location.name}</strong><small>${label}</small></span>${current ? '<i>●</i>' : '<i>→</i>'}</button>`;
+    const label = current ? 'Vous êtes ici' : mustUseDoor ? 'Utilisez la porte de sortie' : locked ? '🔒 Cabane requise' : `Voyager · ⚡ ${TRAVEL_COST}`;
+    return `<button class="destination ${current ? 'is-current' : ''}" data-action="travel" data-id="${locationId}" ${current || mustUseDoor || locked || state.combat ? 'disabled' : ''}><span class="destination-icon">${location.icon}</span><span><strong>${location.name}</strong><small>${label}</small></span>${current ? '<i>●</i>' : '<i>→</i>'}</button>`;
   }).join('');
   return `<section class="panel world-map"><div class="section-heading"><div><p class="eyebrow">CARTE DU VAL</p><h2>Destinations</h2></div><span>⚡ ${TRAVEL_COST} par voyage</span></div><div class="destination-grid">${destinations}</div></section>`;
 }
@@ -420,7 +426,7 @@ function renderInventoryTab() {
 
 function getHousingLockReason(upgradeId) {
   const upgrade = HOUSING_UPGRADES[upgradeId];
-  if (!['village', 'home'].includes(state.player.position)) {
+  if (!['village', 'home', 'homeInterior'].includes(state.player.position)) {
     return 'Disponible à Brumeval ou au refuge';
   }
   if (!upgrade.requires.every((requiredId) => state.housing.upgrades.includes(requiredId))) {
@@ -543,7 +549,7 @@ function handleWorldMove() {
 }
 
 function handleWorldInteraction(object) {
-  const actions = { npc: 'talk', enemy: 'start-combat', resource: 'gather', rest: 'rest' };
+  const actions = { npc: 'talk', enemy: 'start-combat', resource: 'gather', rest: 'rest', door: 'enter-door' };
   const action = actions[object.kind];
   if (action) {
     performAction(action, object.id);
@@ -553,6 +559,7 @@ function handleWorldInteraction(object) {
 function performAction(action, id) {
   const actions = {
     travel: travelTo,
+    'enter-door': enterDoor,
     talk: talkTo,
     gather: gatherResource,
     'start-combat': startCombat,

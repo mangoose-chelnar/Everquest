@@ -1,14 +1,18 @@
 import * as THREE from 'three';
-import { CLASSES, WORLD_MAPS } from './data.js';
+import { CLASSES } from './data.js';
 import { getMapObjects } from './world.js';
 import { getNearbyObject3d, getObjectWorldPosition, getSpawn3d, moveAvatar3d, WORLD_SCALE } from './worldMath.js';
 import { createArtLibrary } from './worldTextures.js';
+import { getWorldMap } from './worldGeneration.js';
 import {
   animateHumanoid,
   createBanner,
   createBarrel,
+  createCaveWall,
   createCrate,
+  createDoorway,
   createFence,
+  createFurniture,
   createHouse,
   createHumanoid,
   createLantern,
@@ -48,7 +52,7 @@ export class World3D {
     this.state = state;
     this.callbacks = callbacks;
     this.art = createArtLibrary();
-    this.map = WORLD_MAPS[state.player.position];
+    this.map = getWorldMap(state, state.player.position);
     this.objects = getMapObjects(state);
     this.avatar = state.player.avatar3d ?? getSpawn3d(this.map);
     this.keys = new Set();
@@ -57,16 +61,19 @@ export class World3D {
     this.moveBob = 0;
     this.prompt = document.querySelector('#world-prompt');
     this.scene = new THREE.Scene();
-    const skyColor = new THREE.Color(this.map.ground).lerp(new THREE.Color(0x9fb4c0), 0.55);
+    const skyColor = new THREE.Color(this.map.sky ?? this.map.ground);
+    if (!this.map.indoor) {
+      skyColor.lerp(new THREE.Color(0x9fb4c0), 0.55);
+    }
     this.scene.background = skyColor;
-    this.scene.fog = new THREE.Fog(skyColor, 18, 60);
+    this.scene.fog = new THREE.Fog(skyColor, this.map.fogNear ?? 18, this.map.fogFar ?? 60);
     this.camera = new THREE.PerspectiveCamera(66, 1, 0.08, 90);
     this.camera.rotation.order = 'YXZ';
     this.renderer = callbacks.createRenderer?.() ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio ?? 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.35;
+    this.renderer.toneMappingExposure = this.map.underground ? 0.85 : this.map.indoor ? 1.05 : 1.35;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.className = 'world-3d-canvas';
@@ -135,17 +142,23 @@ export class World3D {
   }
 
   buildLighting() {
-    const hemisphere = new THREE.HemisphereLight(0xc9d8ff, 0x263328, 2);
+    const hemisphere = new THREE.HemisphereLight(
+      this.map.underground ? 0x6f6a8f : 0xc9d8ff,
+      this.map.indoor ? 0x17141a : 0x263328,
+      this.map.indoor ? 0.45 : 2
+    );
     this.scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xffe2a8, 2.8);
+    const sun = new THREE.DirectionalLight(0xffe2a8, this.map.indoor ? 0.35 : 2.8);
     sun.position.set(14, 24, 10);
-    sun.castShadow = true;
+    sun.castShadow = !this.map.underground;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -35;
-    sun.shadow.camera.right = 35;
-    sun.shadow.camera.top = 35;
-    sun.shadow.camera.bottom = -35;
-    sun.shadow.camera.far = 70;
+    const halfWidth = Math.max(35, this.map.cols * WORLD_SCALE / 2);
+    const halfDepth = Math.max(35, this.map.rows * WORLD_SCALE / 2);
+    sun.shadow.camera.left = -halfWidth;
+    sun.shadow.camera.right = halfWidth;
+    sun.shadow.camera.top = halfDepth;
+    sun.shadow.camera.bottom = -halfDepth;
+    sun.shadow.camera.far = 100;
     this.scene.add(sun);
   }
 
@@ -153,11 +166,13 @@ export class World3D {
     const width = this.map.cols * WORLD_SCALE;
     const depth = this.map.rows * WORLD_SCALE;
     const groundColor = new THREE.Color(this.map.ground).lerp(new THREE.Color(0xffffff), 0.18);
+    const textureName = this.map.texture ?? 'grass';
+    const textureScale = textureName === 'grass' ? 5 : 3;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
       this.art.createMaterial({
         color: groundColor,
-        map: this.art.cloneTexture('grass', width / 5, depth / 5),
+        map: this.art.cloneTexture(textureName, width / textureScale, depth / textureScale),
         roughness: 1
       })
     );
@@ -166,7 +181,36 @@ export class World3D {
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    if (!['village', 'home'].includes(this.state.player.position)) {
+    if (this.map.ceiling) {
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, depth),
+        this.art.createMaterial({
+          color: this.map.underground ? 0x514b60 : 0x8a6a4a,
+          map: this.art.cloneTexture(textureName, width / 4, depth / 4),
+          roughness: 1,
+          side: THREE.DoubleSide
+        })
+      );
+      ceiling.name = 'ceiling';
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = this.map.ceiling;
+      ceiling.receiveShadow = true;
+      this.scene.add(ceiling);
+      if (this.map.underground) {
+        for (let index = 0; index < 12; index += 1) {
+          const stalactite = new THREE.Mesh(
+            new THREE.ConeGeometry(0.28 + (index % 3) * 0.12, 1 + (index % 4) * 0.25, 7),
+            this.art.materials.caveStone
+          );
+          stalactite.name = 'stalactite';
+          stalactite.position.set((index % 6 - 2.5) * 12, this.map.ceiling - 0.65, (Math.floor(index / 6) - 0.5) * 22);
+          stalactite.rotation.z = Math.PI;
+          this.scene.add(stalactite);
+        }
+      }
+    }
+
+    if (!this.map.indoor && !['village', 'home'].includes(this.state.player.position)) {
       const grid = new THREE.GridHelper(width, this.map.cols, this.map.accent, this.map.accent);
       grid.scale.z = depth / width;
       grid.position.y = 0.015;
@@ -283,6 +327,36 @@ export class World3D {
       }
       return;
     }
+    if (obstacle.type === 'wall') {
+      const group = new THREE.Group();
+      group.name = 'interior-wall';
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 3.2, depth), this.art.materials.plaster);
+      wall.position.y = 1.6;
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      group.add(wall);
+      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.28, depth + 0.08), this.art.materials.darkWood);
+      baseboard.position.y = 0.14;
+      group.add(baseboard);
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, 0.18, depth + 0.1), this.art.materials.darkWood);
+      topBeam.position.y = 3.15;
+      group.add(topBeam);
+      group.position.set(x, 0, z);
+      this.scene.add(group);
+      return;
+    }
+    if (obstacle.type === 'furniture') {
+      const group = createFurniture(obstacle.variant, width, depth, this.art);
+      group.position.set(x, 0, z);
+      this.scene.add(group);
+      return;
+    }
+    if (obstacle.type === 'caveWall') {
+      const group = createCaveWall(width, depth, this.art, obstacle.x + obstacle.y);
+      group.position.set(x, 0, z);
+      this.scene.add(group);
+      return;
+    }
     if (obstacle.type === 'house') {
       const group = createHouse(width, depth, this.art);
       group.position.set(x, 0, z);
@@ -318,12 +392,17 @@ export class World3D {
     const mesh = new THREE.Mesh(geometry, this.art.createMaterial({
       color,
       emissive: color,
-      emissiveIntensity: ['🔔', '🕯️', '✨'].includes(icon) ? 0.65 : 0.05,
+      emissiveIntensity: ['🔔', '🕯️', '✨', '💎'].includes(icon) ? 0.65 : 0.05,
       roughness: 0.75
     }));
-    mesh.position.set(x, 0.55, z);
+    mesh.position.set(x, icon === '🕯️' ? 1.25 : 0.55, z);
     mesh.castShadow = true;
     this.scene.add(mesh);
+    if (this.map.indoor && ['🕯️', '✨', '💎', '🔥'].includes(icon)) {
+      const light = new THREE.PointLight(this.map.accent, this.map.underground ? 3 : 2, 8, 2);
+      light.position.set(x, 1.5, z);
+      this.scene.add(light);
+    }
   }
 
   buildHousingDetails() {
@@ -359,9 +438,9 @@ export class World3D {
       if (object.kind === 'npc') {
         this.animatedNPCs.push(group);
       }
-      const nameColor = object.kind === 'enemy' ? '#f0a294' : object.kind === 'npc' ? '#f0d58e' : '#d7dfd6';
+      const nameColor = object.kind === 'enemy' ? '#f0a294' : ['npc', 'door'].includes(object.kind) ? '#f0d58e' : '#d7dfd6';
       const label = this.createNameSprite(object.name, nameColor);
-      label.position.y = object.kind === 'enemy' && object.id === 'guardian' ? 3.8 : 2.75;
+      label.position.y = object.kind === 'enemy' && object.id === 'guardian' ? 3.8 : object.kind === 'door' ? 1.8 : 2.75;
       group.add(label);
     });
 
@@ -379,6 +458,12 @@ export class World3D {
     if (object.kind === 'npc') {
       return createHumanoid(this.art, { id: object.id, scale: 1 });
     }
+    if (object.kind === 'door') {
+      return createDoorway(this.art, {
+        cave: ['caveEntrance', 'caveExit'].includes(object.id),
+        frame: this.map.scene === 'interior'
+      });
+    }
     if (object.kind === 'rest') {
       const group = new THREE.Group();
       const bed = new THREE.Mesh(new THREE.BoxGeometry(2, 0.45, 1.1), this.art.materials.wood);
@@ -392,6 +477,18 @@ export class World3D {
     }
     if (object.kind === 'resource') {
       const group = new THREE.Group();
+      if (object.id === 'caveCrystal') {
+        for (let index = 0; index < 4; index += 1) {
+          const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.28 + index * 0.04, 0), this.art.materials.magic);
+          crystal.position.set((index - 1.5) * 0.32, 0.45 + (index % 2) * 0.25, (index % 2) * 0.25);
+          crystal.rotation.z = (index - 1.5) * 0.18;
+          group.add(crystal);
+        }
+        const light = new THREE.PointLight(0x9bd7d2, 3, 7, 2);
+        light.position.y = 1;
+        group.add(light);
+        return group;
+      }
       const color = object.id === 'moonHerb' ? 0x8fc7b0 : 0x79563a;
       const material = this.art.createMaterial({ color, emissive: color, emissiveIntensity: object.id === 'moonHerb' ? 0.25 : 0 });
       for (let index = 0; index < 4; index += 1) {

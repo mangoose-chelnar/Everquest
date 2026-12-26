@@ -1,4 +1,5 @@
-import { CLASSES, ENEMIES, NPCS, RESOURCES, WORLD_MAPS } from './data.js';
+import { CLASSES, ENEMIES, NPCS, RESOURCES } from './data.js';
+import { getWorldMap } from './worldGeneration.js';
 
 export const TILE_SIZE = 48;
 
@@ -36,7 +37,7 @@ const DIRECTION_VECTORS = {
 };
 
 export function getMapObjects(state) {
-  const map = WORLD_MAPS[state.player.position];
+  const map = getWorldMap(state, state.player.position);
   if (!map) {
     return [];
   }
@@ -52,6 +53,9 @@ export function getMapObjects(state) {
     if (object.kind === 'resource') {
       const resource = RESOURCES[object.id];
       return { ...object, name: resource.name, icon: resource.icon, label: `Récolter · ${resource.name}` };
+    }
+    if (object.kind === 'door') {
+      return { ...object, label: `${object.exit ? 'Sortir' : 'Entrer'} · ${object.name}` };
     }
     return { ...object, label: `Se reposer · ${object.name}` };
   });
@@ -124,7 +128,9 @@ export class WorldView {
     this.context = canvas.getContext('2d');
     this.state = state;
     this.callbacks = callbacks;
-    this.map = WORLD_MAPS[state.player.position];
+    this.map = getWorldMap(state, state.player.position);
+    this.canvas.width = this.map.cols * TILE_SIZE;
+    this.canvas.height = this.map.rows * TILE_SIZE;
     this.keys = new Set();
     this.frame = null;
     this.lastTime = 0;
@@ -338,6 +344,39 @@ export class WorldView {
           this.drawEmoji('🌲', treeX, treeY, 38);
         }
       }
+      return;
+    }
+    if (obstacle.type === 'wall') {
+      context.fillStyle = '#4b382b';
+      context.fillRect(x, y, width, height);
+      context.fillStyle = '#b7a47d';
+      context.fillRect(x + 4, y + 4, Math.max(0, width - 8), Math.max(0, height - 8));
+      context.fillStyle = '#6b4a32';
+      context.fillRect(x, y + height - 7, width, 7);
+      return;
+    }
+    if (obstacle.type === 'caveWall') {
+      context.fillStyle = '#24232a';
+      context.fillRect(x, y, width, height);
+      context.strokeStyle = '#4a4654';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x, y + height);
+      for (let point = 0; point <= obstacle.w * 2; point += 1) {
+        const offset = (point + obstacle.x + obstacle.y) % 2 ? 7 : 15;
+        context.lineTo(x + point * 24, y + offset);
+      }
+      context.lineTo(x + width, y + height);
+      context.stroke();
+      return;
+    }
+    if (obstacle.type === 'furniture') {
+      const icons = { shelf: '📚', table: '🍽️', fireplace: '🔥', counter: '🍲', bed: '🛏️' };
+      context.fillStyle = 'rgba(0,0,0,0.3)';
+      context.fillRect(x + 5, y + 7, width, height);
+      context.fillStyle = obstacle.variant === 'fireplace' ? '#716a68' : '#6a4a32';
+      context.fillRect(x + 3, y + 3, width - 6, height - 6);
+      this.drawEmoji(icons[obstacle.variant] ?? '🪵', x + width / 2, y + height / 2, 28);
       return;
     }
     if (obstacle.type === 'house') {

@@ -257,6 +257,7 @@ export function createArtLibrary() {
   texturedMaterial('plaster', 'plaster', 0xffffff, 2, 1);
   texturedMaterial('plasterDouble', 'plaster', 0xffffff, 2, 1, { side: THREE.DoubleSide });
   texturedMaterial('stone', 'stone', 0xffffff, 2, 2);
+  texturedMaterial('caveStone', 'stone', 0x6a6478, 2, 2);
   texturedMaterial('guardianStone', 'stone', 0x8d8996, 1, 2);
   texturedMaterial('wood', 'wood', 0xffffff, 1, 2);
   texturedMaterial('darkWood', 'wood', 0x5c4638, 1, 2);

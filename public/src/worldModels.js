@@ -283,6 +283,96 @@ export function createBanner(art) {
   return group;
 }
 
+export function createFurniture(variant, width, depth, art) {
+  const group = new THREE.Group();
+  group.name = `furniture-${variant}`;
+  if (variant === 'table' || variant === 'counter') {
+    const height = variant === 'counter' ? 1.1 : 1;
+    box(group, 'furniture-top', [width, 0.18, depth], art.materials.wood, [0, height, 0]);
+    for (const x of [-width / 2 + 0.25, width / 2 - 0.25]) {
+      for (const z of [-depth / 2 + 0.25, depth / 2 - 0.25]) {
+        box(group, 'furniture-leg', [0.18, height, 0.18], art.materials.darkWood, [x, height / 2, z]);
+      }
+    }
+    if (variant === 'counter') {
+      box(group, 'counter-front', [width - 0.3, 0.85, 0.15], art.materials.darkWood, [0, 0.55, depth / 2 - 0.1]);
+    }
+    return group;
+  }
+  if (variant === 'shelf') {
+    const shelfDepth = Math.max(0.65, depth * 0.45);
+    box(group, 'shelf-back', [width, 2.3, 0.18], art.materials.darkWood, [0, 1.15, -shelfDepth / 2]);
+    for (const y of [0.15, 0.85, 1.55, 2.25]) {
+      box(group, 'shelf-board', [width, 0.14, shelfDepth], art.materials.wood, [0, y, 0]);
+    }
+    for (const x of [-width / 2 + 0.12, width / 2 - 0.12]) {
+      box(group, 'shelf-side', [0.18, 2.3, shelfDepth], art.materials.darkWood, [x, 1.15, 0]);
+    }
+    const bookMaterials = [art.materials.fabricRed, art.materials.fabricBlue, art.materials.fabricGreen, art.materials.fabricOchre];
+    for (let index = 0; index < Math.max(3, Math.floor(width * 1.5)); index += 1) {
+      const bookWidth = 0.18 + (index % 3) * 0.05;
+      box(group, 'shelf-book', [bookWidth, 0.48 + (index % 2) * 0.12, 0.32], bookMaterials[index % 4], [-width / 2 + 0.45 + index * 0.55, 1.12, 0.05]);
+    }
+    return group;
+  }
+  if (variant === 'fireplace') {
+    const hearthDepth = Math.max(0.9, depth * 0.55);
+    box(group, 'fireplace-stone', [width, 1.9, hearthDepth], art.materials.stone, [0, 0.95, 0]);
+    box(group, 'fireplace-opening', [width * 0.58, 0.85, 0.12], art.materials.eye, [0, 0.62, hearthDepth / 2 + 0.07]);
+    const flame = addMesh(group, 'fireplace-flame', new THREE.ConeGeometry(width * 0.18, 0.75, 7), art.materials.lantern, [0, 0.65, hearthDepth / 2 + 0.18]);
+    flame.castShadow = false;
+    box(group, 'fireplace-mantel', [width + 0.3, 0.18, hearthDepth + 0.3], art.materials.darkWood, [0, 1.95, 0]);
+    const light = new THREE.PointLight(0xff8a32, 5, 8, 2);
+    light.name = 'fireplace-light';
+    light.position.set(0, 1.25, hearthDepth / 2 + 0.8);
+    group.add(light);
+    return group;
+  }
+  box(group, 'bed-base', [width, 0.45, depth], art.materials.darkWood, [0, 0.3, 0]);
+  box(group, 'bed-mattress', [width - 0.2, 0.28, depth - 0.2], art.materials.fabricCream, [0, 0.65, 0]);
+  box(group, 'bed-pillow', [Math.min(1.1, width * 0.35), 0.18, depth - 0.45], art.materials.fabricCream, [-width / 2 + 0.65, 0.88, 0]);
+  return group;
+}
+
+export function createCaveWall(width, depth, art, variant = 0) {
+  const group = new THREE.Group();
+  group.name = 'cave-wall';
+  box(group, 'cave-wall-core', [width, 3.5, depth], art.materials.caveStone, [0, 1.75, 0]);
+  const rocks = Math.max(1, Math.ceil(width / 3));
+  for (let index = 0; index < rocks; index += 1) {
+    const rock = addMesh(group, 'cave-rock', new THREE.DodecahedronGeometry(1, 0), art.materials.caveStone, [-width / 2 + (index + 0.5) * width / rocks, 3.1 + (index % 2) * 0.35, (index % 2 ? 1 : -1) * depth * 0.18]);
+    rock.scale.set(width / rocks * 0.72, 0.85 + ((index + variant) % 3) * 0.18, depth * 0.72);
+    rock.rotation.set(index * 0.37, variant * 0.41 + index, index * 0.19);
+  }
+  return group;
+}
+
+export function createDoorway(art, { cave = false, frame = false } = {}) {
+  const group = new THREE.Group();
+  group.name = cave ? 'cave-entrance' : 'door-marker';
+  if (cave) {
+    box(group, 'cave-darkness', [2.1, 2.35, 0.3], art.materials.eye, [0, 1.18, -0.25]);
+    for (const [x, y, scale] of [[-1.15, 0.85, 1.15], [1.15, 0.85, 1.15], [0, 2.15, 1.3]]) {
+      const rock = addMesh(group, 'entrance-rock', new THREE.DodecahedronGeometry(1, 0), art.materials.caveStone, [x, y, 0]);
+      rock.scale.setScalar(scale);
+    }
+    const light = new THREE.PointLight(0x9b8ac4, 2, 6, 2);
+    light.position.set(0, 1.5, 1.2);
+    group.add(light);
+    return group;
+  }
+  box(group, 'door-mat', [1.5, 0.06, 0.9], art.materials.fabricOchre, [0, 0.03, 0]);
+  const ring = addMesh(group, 'door-marker-ring', new THREE.TorusGeometry(0.55, 0.035, 6, 24), art.materials.gold, [0, 0.08, 0]);
+  ring.rotation.x = Math.PI / 2;
+  if (frame) {
+    for (const side of [-1, 1]) {
+      box(group, 'exit-frame-post', [0.18, 2.5, 0.2], art.materials.darkWood, [side * 0.82, 1.25, 0]);
+    }
+    box(group, 'exit-frame-top', [1.85, 0.2, 0.22], art.materials.darkWood, [0, 2.5, 0]);
+  }
+  return group;
+}
+
 const NPC_STYLES = {
   maelis: { shirt: 'fabricGreen', pants: 'fabricBrown', hair: 'hairAuburn', phase: 0.4 },
   brann: { shirt: 'fabricBlue', pants: 'fabricBrown', hair: 'hairBrown', phase: 2.1 },

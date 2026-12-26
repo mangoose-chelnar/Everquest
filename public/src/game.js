@@ -16,6 +16,7 @@ import {
   WORLD_MAPS
 } from './data.js';
 import { getSpawn3d } from './worldMath.js';
+import { createCaveSeed, getWorldMap } from './worldGeneration.js';
 
 export class GameError extends Error {
   constructor(message) {
@@ -162,6 +163,7 @@ export function createGame(playerName, classId = 'guardian') {
     combat: null,
     stats: { monstersDefeated: 0, itemsGathered: 0, questsCompleted: 0 },
     flags: { dawnRestored: false },
+    world: { caveSeed: createCaveSeed(name) },
     log: []
   };
   addLog(state, `Bienvenue à Brumeval, ${name}, ${heroClass.name} du val.`);
@@ -170,15 +172,20 @@ export function createGame(playerName, classId = 'guardian') {
 }
 
 export function migrateGame(saved) {
-  if (!saved?.player || ![1, 2, GAME_VERSION].includes(saved.version)) {
+  if (!saved?.player || !Number.isInteger(saved.version) || saved.version < 1 || saved.version > GAME_VERSION) {
     return null;
   }
   const next = copyState(saved);
   next.version = GAME_VERSION;
+  next.world = { caveSeed: createCaveSeed(next.player.name), ...next.world };
   if (!CLASSES[next.player.classId]) {
     next.player.classId = 'guardian';
   }
-  const map = WORLD_MAPS[next.player.position] ?? WORLD_MAPS.village;
+  let map = getWorldMap(next, next.player.position);
+  if (!map) {
+    next.player.position = 'village';
+    map = WORLD_MAPS.village;
+  }
   next.player.avatar = { ...map.spawn, ...next.player.avatar };
   next.player.avatar3d = { ...getSpawn3d(map), ...next.player.avatar3d };
   if (!['2d', '3d'].includes(next.player.viewMode)) {
@@ -233,8 +240,14 @@ export function travelTo(state, locationId) {
   if (!location) {
     fail('Cette destination n’existe pas.');
   }
+  if (LOCATIONS[next.player.position]?.hidden) {
+    fail('Utilisez la porte de sortie avant de voyager.');
+  }
   if (location.requiresHousing && !next.housing.owned) {
     fail('Vous devez d’abord acheter une cabane auprès de Brann.');
+  }
+  if (location.hidden) {
+    fail('Ce lieu est un intérieur : franchissez sa porte pour y entrer.');
   }
   if (next.player.position === locationId) {
     fail('Vous vous trouvez déjà dans ce lieu.');
@@ -244,9 +257,33 @@ export function travelTo(state, locationId) {
   }
   next.player.energy -= TRAVEL_COST;
   next.player.position = locationId;
-  next.player.avatar = { ...WORLD_MAPS[locationId].spawn };
-  next.player.avatar3d = getSpawn3d(WORLD_MAPS[locationId]);
+  const map = getWorldMap(next, locationId);
+  next.player.avatar = { ...map.spawn };
+  next.player.avatar3d = getSpawn3d(map);
   addLog(next, `Voyage vers ${location.name} (−${TRAVEL_COST} énergie).`);
+  return next;
+}
+
+export function enterDoor(state, doorId) {
+  const next = copyState(state);
+  assertNoCombat(next);
+  const map = getWorldMap(next, next.player.position);
+  const door = map?.objects.find((object) => object.kind === 'door' && object.id === doorId);
+  if (!door) {
+    fail('Cette porte ne se trouve pas ici.');
+  }
+  const location = LOCATIONS[door.target];
+  const targetMap = getWorldMap(next, door.target);
+  if (!location || !targetMap) {
+    fail('Cette porte ne mène nulle part.');
+  }
+  if (location.requiresHousing && !next.housing.owned) {
+    fail('Vous devez d’abord acheter cette maison.');
+  }
+  next.player.position = door.target;
+  next.player.avatar = { ...(door.targetSpawn ?? targetMap.spawn) };
+  next.player.avatar3d = { ...(door.targetSpawn3d ?? getSpawn3d(targetMap)) };
+  addLog(next, `${door.exit ? 'Sortie' : 'Entrée'} : ${location.name}.`);
   return next;
 }
 
@@ -581,9 +618,10 @@ export function combatAction(state, action, random = Math.random) {
 export function rest(state) {
   const next = copyState(state);
   assertNoCombat(next);
-  const atHome = next.player.position === 'home' && next.housing.owned;
-  if (!atHome && next.player.position !== 'village') {
-    fail('Vous pouvez vous reposer à Brumeval ou dans votre refuge.');
+  const atHome = ['home', 'homeInterior'].includes(next.player.position) && next.housing.owned;
+  const atInn = ['village', 'innInterior'].includes(next.player.position);
+  if (!atHome && !atInn) {
+    fail('Vous pouvez vous reposer à l’auberge ou dans votre refuge.');
   }
   if (!atHome) {
     if (next.player.gold < INN_COST) {
@@ -674,7 +712,7 @@ export function useItem(state, itemId) {
 export function buyHousing(state, upgradeId) {
   const next = copyState(state);
   assertNoCombat(next);
-  if (!['village', 'home'].includes(next.player.position)) {
+  if (!['village', 'home', 'homeInterior'].includes(next.player.position)) {
     fail('Parlez à Brann au village ou rendez-vous dans votre refuge.');
   }
   const upgrade = HOUSING_UPGRADES[upgradeId];

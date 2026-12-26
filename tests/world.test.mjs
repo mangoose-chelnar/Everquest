@@ -12,10 +12,12 @@ import {
 
 test('chaque lieu possède une carte 2D avec un point de départ libre', () => {
   for (const [locationId, map] of Object.entries(WORLD_MAPS)) {
-    assert.equal(map.cols, 20);
-    assert.equal(map.rows, 11);
+    assert.ok(map.cols > 0, locationId);
+    assert.ok(map.rows > 0, locationId);
     assert.equal(isPositionBlocked(map, map.spawn.x, map.spawn.y), false, locationId);
-    assert.ok(map.objects.length > 0, locationId);
+    if (!map.procedural) {
+      assert.ok(map.objects.length > 0, locationId);
+    }
   }
 });
 
@@ -54,9 +56,9 @@ test('les interactions 2D détectent le PNJ le plus proche', () => {
 
 test('les objets de la carte correspondent aux systèmes de jeu existants', () => {
   const state = createGame('Aelin');
-  assert.equal(getMapObjects(state).length, 4);
+  assert.equal(getMapObjects(state).length, 6);
   state.player.position = 'forest';
-  assert.deepEqual(getMapObjects(state).map((object) => object.id), ['ancientWood', 'wolf', 'boar']);
+  assert.deepEqual(getMapObjects(state).map((object) => object.id), ['ancientWood', 'wolf', 'boar', 'caveEntrance']);
   state.player.position = 'lake';
   assert.deepEqual(getMapObjects(state).map((object) => object.id), ['moonHerb', 'spirit']);
 });

@@ -19,19 +19,20 @@ Sous Windows PowerShell, utiliser `npm.cmd install` puis `node server.mjs` évit
 
 - **Vraie 3D à la première personne** avec Three.js/WebGL : caméra subjective, souris, modèles en volumes, lumières, ombres et brouillard.
 - **Village texturé et PNJ articulés** : pierre, bois, tuiles, tissu et pavés procéduraux, maisons à colombages, puits, étal, lanternes et animations au repos.
+- **Intérieurs et grotte procédurale** : quatre maisons à explorer par leurs portes, mobilier, repos dans l’auberge et le refuge, galeries connectées générées depuis une graine sauvegardée.
 - Vue 2D de dessus conservée comme option avec le bouton **Vue 2D / Vue 3D** et repli automatique si WebGL est indisponible.
 - Choix initial entre trois classes : Gardien, Rôdeur et Mystique.
-- Cinq lieux, quatre créatures, combats au tour par tour et compétences de classe.
+- Six destinations, quatre intérieurs, cinq créatures, combats au tour par tour et compétences de classe.
 - Trois quêtes, relations persistantes, inventaire, équipement, boutique et progression par niveaux.
 - Maison achetable et quatre améliorations aux effets durables.
-- Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 et 2 sans perdre la progression.
+- Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 à 3 et conservation de la graine de la grotte.
 - Interface responsive avec commandes clavier, souris et tactiles.
 
 ## Aperçu
 
 ![Vue 3D à la première personne dans Brumeval](docs/brumeval-3d.png)
 
-*Capture réelle dans Chromium avec WebGL. Voir aussi le [gros plan sur la vue 3D](docs/brumeval-3d-view.png) et [l’écran de choix des classes](docs/brumeval-classes.png).*
+*Captures réelles de la base 3D dans Chromium, antérieures aux intérieurs et à la grotte. Voir aussi le [gros plan sur la vue 3D](docs/brumeval-3d-view.png) et [l’écran de choix des classes](docs/brumeval-classes.png).*
 
 ## Classes
 
@@ -52,7 +53,7 @@ Sous Windows PowerShell, utiliser `npm.cmd install` puis `node server.mjs` évit
 | `Échap` | Libérer la souris |
 | Pavé directionnel à l’écran | Se déplacer au tactile ou à la souris |
 
-En vue 2D, les déplacements restent identiques et un clic sur la carte interagit avec l’élément proche.
+En vue 2D, les déplacements restent identiques et un clic sur la carte interagit avec l’élément proche. Approchez-vous d’une porte puis utilisez `E` pour entrer ou sortir ; les actions rapides proposent aussi ces transitions. Les intérieurs ne sont pas des destinations de voyage rapide.
 
 ## Commandes de combat
 
@@ -71,7 +72,7 @@ npm test
 npm run check
 ```
 
-Les tests couvrent les classes, les combats, les quêtes, les migrations, les collisions 2D/3D, la proximité, les textures procédurales, les modèles et animations 3D, la construction de la scène Three.js et les parcours de l’interface.
+Les tests couvrent les classes, les combats, les quêtes, les migrations, les portes et leurs points d’arrivée, la connectivité de nombreuses graines procédurales, les collisions 2D/3D, les textures, les intérieurs, la grotte et les parcours de l’interface.
 
 ## Structure
 
@@ -79,8 +80,9 @@ Les tests couvrent les classes, les combats, les quêtes, les migrations, les co
 - `public/src/data.js` : classes, cartes, objets, quêtes et améliorations.
 - `public/src/game.js` : règles, actions et migrations de sauvegarde.
 - `public/src/world3d.js` : scène WebGL, assemblage du monde et caméra à la première personne.
+- `public/src/worldGeneration.js` : génération déterministe de la grotte et sélection des cartes dynamiques.
 - `public/src/worldTextures.js` : textures Canvas procédurales et cycle de vie des matériaux partagés.
-- `public/src/worldModels.js` : maisons, mobilier du village et PNJ articulés.
+- `public/src/worldModels.js` : maisons, intérieurs, mobilier, grotte et PNJ articulés.
 - `public/src/worldMath.js` : déplacements, collisions et proximité 3D.
 - `public/src/world.js` : rendu canvas et interactions 2D.
 - `public/src/main.js` : interface et choix 2D/3D.
