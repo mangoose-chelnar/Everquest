@@ -500,7 +500,6 @@ export class World3D {
     }
     if (object.kind === 'door') {
       return createDoorway(this.art, {
-        cave: ['caveEntrance', 'caveExit'].includes(object.id),
         frame: this.map.scene === 'interior'
       });
     }
@@ -517,7 +516,7 @@ export class World3D {
     }
     if (object.kind === 'resource') {
       const group = new THREE.Group();
-      if (['caveCrystal', 'tutorialCrystal'].includes(object.id)) {
+      if (object.id === 'tutorialCrystal') {
         for (let index = 0; index < 4; index += 1) {
           const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.28 + index * 0.04, 0), this.art.materials.magic);
           crystal.position.set((index - 1.5) * 0.32, 0.45 + (index % 2) * 0.25, (index % 2) * 0.25);

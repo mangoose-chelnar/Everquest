@@ -99,12 +99,10 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
     assert.ok(app.innerHTML.length > 1000);
   }
 
+  assert.doesNotMatch(app.innerHTML, /data-action="travel" data-id="cave"/);
   click('travel', 'forest');
-  click('enter-door', 'caveEntrance');
-  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.position, 'cave');
-  assert.match(app.innerHTML, /Graine procédurale/);
-  click('enter-door', 'caveExit');
-  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.position, 'forest');
+  assert.doesNotMatch(app.innerHTML, /caveEntrance/);
+  assert.doesNotMatch(app.innerHTML, /Grotte des Échos/);
   click('start-combat', 'wolf');
   assert.match(app.innerHTML, /Combat au tour par tour/);
   assert.match(app.innerHTML, /Tir précis/);

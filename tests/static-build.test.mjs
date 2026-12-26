@@ -65,7 +65,9 @@ test('le build statique est autonome et compatible avec le chemin GitHub Pages',
   assert.equal(tutorial.structures.length, 3);
   assert.equal(tutorial.seed, state.world.tutorialSeed);
   assert.equal(tutorial.objects.some((object) => object.kind === 'door'), false);
-  state = travelTo(state, 'cave');
-  assert.equal(state.player.position, 'cave');
-  assert.ok(state.world.caveSeed > 0);
+  state = travelTo(state, 'forest');
+  assert.equal(state.player.position, 'forest');
+  assert.equal('caveSeed' in state.world, false);
+  assert.throws(() => travelTo(state, 'cave'), /destination/);
+  assert.deepEqual(getWorldMap(state, 'village'), tutorial);
 });

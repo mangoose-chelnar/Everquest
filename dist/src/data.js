@@ -1,6 +1,6 @@
 import { createTutorialMap } from './tutorialMap.js';
 
-export const GAME_VERSION = 5;
+export const GAME_VERSION = 6;
 export const TRAVEL_COST = 4;
 export const COMBAT_ENTRY_COST = 5;
 export const INN_COST = 8;
@@ -97,13 +97,6 @@ export const LOCATIONS = {
     danger: 'Danger modéré',
     scene: 'forest',
     description: 'Des arbres anciens retiennent une brume argentée. Des crocs marquent les sentiers et quelque chose observe entre les fougères.'
-  },
-  cave: {
-    name: 'Grotte des Échos',
-    icon: '🕳️',
-    danger: 'Danger élevé',
-    scene: 'cave',
-    description: 'Des galeries procédurales creusent la colline. La graine de votre partie conserve la même grotte à chaque visite.'
   },
   lake: {
     name: 'Lac Mirassin',
@@ -325,18 +318,6 @@ export const ENEMIES = {
     gold: 18,
     drops: { ancientWood: 2 }
   },
-  caveLurker: {
-    name: 'Rôdeur des Échos',
-    icon: '🕷️',
-    location: 'cave',
-    level: 2,
-    health: 58,
-    attack: 12,
-    defense: 3,
-    xp: 45,
-    gold: 22,
-    drops: { caveCrystal: 1 }
-  },
   tutorialLurker: {
     name: 'Rôdeur du tutoriel',
     icon: '🕷️',
@@ -393,15 +374,6 @@ export const RESOURCES = {
     quantity: 2,
     energy: 6,
     description: 'Ramasser deux branches de bois de brume.'
-  },
-  caveCrystal: {
-    name: 'Cristaux sonores',
-    icon: '💎',
-    location: 'cave',
-    item: 'caveCrystal',
-    quantity: 1,
-    energy: 7,
-    description: 'Détacher un cristal des Échos sans éveiller les éboulis.'
   },
   tutorialCrystal: {
     name: 'Cristal du tutoriel',
@@ -501,11 +473,6 @@ export const RELATIONSHIP_LEVELS = [
 const INTERIOR_SPAWN = { x: 288, y: 336, direction: 'up' };
 const INTERIOR_SPAWN_3D = { x: 0, z: 10, yaw: 0, pitch: 0 };
 
-export const CAVE_RETURN = {
-  spawn: { x: 888, y: 504, direction: 'down' },
-  spawn3d: { x: 34, z: 20, yaw: Math.PI, pitch: 0 }
-};
-
 function createInteriorMap({ target, returnSpawn, returnSpawn3d, obstacles, decorations, objects }) {
   return {
     cols: 12,
@@ -573,8 +540,7 @@ export const WORLD_MAPS = {
     objects: [
       { kind: 'resource', id: 'ancientWood', x: 4, y: 8 },
       { kind: 'enemy', id: 'wolf', x: 7, y: 3 },
-      { kind: 'enemy', id: 'boar', x: 15, y: 4 },
-      { kind: 'door', id: 'caveEntrance', name: 'Grotte des Échos', icon: '🕳️', x: 18, y: 9, target: 'cave' }
+      { kind: 'enemy', id: 'boar', x: 15, y: 4 }
     ]
   },
   lake: {
@@ -646,25 +612,6 @@ export const WORLD_MAPS = {
 };
 
 Object.assign(WORLD_MAPS, {
-  cave: {
-    cols: 24,
-    rows: 16,
-    ground: '#27252d',
-    accent: '#9b8ac4',
-    scene: 'cave',
-    procedural: true,
-    indoor: true,
-    underground: true,
-    texture: 'stone',
-    ceiling: 4.5,
-    sky: '#11131a',
-    fogNear: 7,
-    fogFar: 34,
-    spawn: { x: 552, y: 648, direction: 'up' },
-    obstacles: [],
-    decorations: [],
-    objects: []
-  },
   maelisInterior: createInteriorMap({
     target: 'village',
     returnSpawn: { x: 264, y: 408, direction: 'down' },

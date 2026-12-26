@@ -81,22 +81,6 @@ test('chaque maison possède un intérieur 3D clos, meublé et une porte de sort
   }
 });
 
-test('la grotte procédurale construit ses parois, son plafond et sa sortie en 3D', () => {
-  const { view, renderer } = createView('cave');
-  assert.equal(countNamed(view, 'cave-wall'), view.map.obstacles.length);
-  assert.equal(countNamed(view, 'stalactite'), 12);
-  assert.equal(countNamed(view, 'ceiling'), 1);
-  assert.equal(countNamed(view, 'cave-entrance'), 1);
-  assert.equal(view.map.seed, view.state.world.caveSeed);
-  assert.ok(view.objects.some((object) => object.id === 'caveCrystal'));
-  assert.ok(view.objects.some((object) => object.id === 'caveLurker'));
-  view.animate(1000);
-  view.animate(1016);
-  assert.equal(renderer.renderCalls, 2);
-  view.destroy();
-  assert.equal(renderer.disposed, true);
-});
-
 test('la zone tutoriel 3D assemble village, maisons ouvertes et grotte sans porte de chargement', () => {
   const { view, renderer, domElement } = createView('village');
   assert.equal(countNamed(view, 'half-timbered-house'), 3);

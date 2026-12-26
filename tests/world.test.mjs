@@ -70,7 +70,7 @@ test('les objets de la carte correspondent aux systèmes de jeu existants', () =
     'maelis', 'brann', 'lyra', 'inn', 'tutorialCrystal', 'tutorialLurker'
   ]);
   state.player.position = 'forest';
-  assert.deepEqual(getMapObjects(state).map((object) => object.id), ['ancientWood', 'wolf', 'boar', 'caveEntrance']);
+  assert.deepEqual(getMapObjects(state).map((object) => object.id), ['ancientWood', 'wolf', 'boar']);
   state.player.position = 'lake';
   assert.deepEqual(getMapObjects(state).map((object) => object.id), ['moonHerb', 'spirit']);
 });

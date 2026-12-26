@@ -293,7 +293,7 @@ function renderWorld() {
   const targetMode = is3d ? '2d' : '3d';
   const seedLabel = state.player.position === 'village'
     ? ` Graine de la zone : ${state.world.tutorialSeed}. Elle reste identique dans cette sauvegarde.`
-    : state.player.position === 'cave' ? ` Graine procédurale : ${state.world.caveSeed}.` : '';
+    : '';
   const view = is3d
     ? `<div class="world-3d-wrap"><div id="world-3d" class="world-3d" aria-label="Monde 3D de ${location.name} à la première personne"></div><span class="world-view-badge">${location.icon} VRAIE 3D · 1ÈRE PERSONNE</span></div>`
     : `<div class="world-canvas-wrap"><canvas id="world-canvas" width="960" height="528" tabindex="0" aria-label="Carte 2D de ${location.name}. Déplacez votre héros avec ZQSD, WASD ou les flèches, puis appuyez sur E pour interagir."></canvas><span class="world-view-badge">${location.icon} VUE DE DESSUS</span></div>`;

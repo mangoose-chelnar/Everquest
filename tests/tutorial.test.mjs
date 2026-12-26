@@ -94,6 +94,7 @@ test('les nouvelles parties varient et le rechargement conserve la configuration
   const second = createGame('Aelin', 'guardian', () => 0.875);
   assert.equal(first.world.tutorialSeed, 125000000);
   assert.equal(second.world.tutorialSeed, 875000000);
+  assert.equal('caveSeed' in first.world, false);
   assert.notDeepEqual(getWorldMap(first, 'village').obstacles, getWorldMap(second, 'village').obstacles);
   assert.deepEqual(getWorldMap(first, 'village').structures, getWorldMap(second, 'village').structures);
 
@@ -122,7 +123,7 @@ test('la migration version 4 replace les anciens intérieurs dans la zone contin
     assert.equal(isPositionBlocked3d(map, migrated.player.avatar3d.x, migrated.player.avatar3d.z), false, position);
   }
 
-  for (const position of ['forest', 'cave', 'homeInterior']) {
+  for (const position of ['forest', 'homeInterior']) {
     const oldSave = createGame('Ancien', 'guardian', () => 0.5);
     oldSave.version = 4;
     oldSave.player.position = position;

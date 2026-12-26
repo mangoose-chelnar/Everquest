@@ -163,10 +163,7 @@ export function createGame(playerName, classId = 'guardian', random = Math.rando
     combat: null,
     stats: { monstersDefeated: 0, itemsGathered: 0, questsCompleted: 0 },
     flags: { dawnRestored: false },
-    world: {
-      caveSeed: createCaveSeed(name),
-      tutorialSeed: Math.floor(random() * 1000000000)
-    },
+    world: { tutorialSeed: Math.floor(random() * 1000000000) },
     log: []
   };
   addLog(state, `Bienvenue à Brumeval, ${name}, ${heroClass.name} du val.`);
@@ -182,25 +179,26 @@ export function migrateGame(saved) {
   const previousVersion = next.version;
   next.version = GAME_VERSION;
   next.world = {
-    caveSeed: createCaveSeed(next.player.name),
     tutorialSeed: createCaveSeed(`${next.player.name}:tutorial`),
     ...next.world
   };
+  delete next.world.caveSeed;
   if (!CLASSES[next.player.classId]) {
     next.player.classId = 'guardian';
   }
-  let resetPosition = previousVersion < 5
-    && ['village', 'maelisInterior', 'brannInterior', 'innInterior'].includes(next.player.position);
+  let resetPosition = next.player.position === 'cave' || (previousVersion < 5
+    && ['village', 'maelisInterior', 'brannInterior', 'innInterior'].includes(next.player.position));
   if (resetPosition) {
     next.player.position = 'village';
   }
-  let map = getWorldMap(next, next.player.position);
+  let map = LOCATIONS[next.player.position] ? getWorldMap(next, next.player.position) : null;
   if (!map) {
     next.player.position = 'village';
     map = getWorldMap(next, 'village');
     resetPosition = true;
   }
   if (resetPosition) {
+    next.combat = null;
     next.player.avatar = { ...map.spawn };
     next.player.avatar3d = getSpawn3d(map);
   } else {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAVE_RETURN, GAME_VERSION, LOCATIONS } from '../public/src/data.js';
+import { GAME_VERSION, LOCATIONS, WORLD_MAPS } from '../public/src/data.js';
 import {
   createGame,
   enterDoor,
@@ -12,7 +12,7 @@ import {
   talkTo,
   travelTo
 } from '../public/src/game.js';
-import { createCaveSeed, getWorldMap } from '../public/src/worldGeneration.js';
+import { getWorldMap } from '../public/src/worldGeneration.js';
 import { getObjectWorldPosition, getSpawn3d, isPositionBlocked3d, moveAvatar3d } from '../public/src/worldMath.js';
 import { getMapObjects, getObjectPixelPosition, isPositionBlocked, moveAvatar } from '../public/src/world.js';
 
@@ -89,49 +89,54 @@ test('les PNJ, la ressource et le monstre du tutoriel utilisent les règles du v
   assert.equal(combat.player.energy, state.player.energy - 5);
 });
 
-test('la grotte conserve sa graine par voyage, par la forêt et après migration', () => {
+test('le tutoriel conserve sa graine et l’ancienne grotte est inaccessible', () => {
   const initial = createGame('Aelin', 'ranger');
-  const seed = initial.world.caveSeed;
-  const byTravel = travelTo(initial, 'cave');
-  const travelMap = getWorldMap(byTravel, 'cave');
-  assert.equal(byTravel.player.position, 'cave');
-  assert.equal(travelMap.seed, seed);
-  assert.deepEqual(byTravel.player.avatar, travelMap.spawn);
-  assert.deepEqual(byTravel.player.avatar3d, getSpawn3d(travelMap));
-
+  const seed = initial.world.tutorialSeed;
+  const tutorial = getWorldMap(initial, 'village');
   const forest = travelTo(initial, 'forest');
-  const energyBeforeEntrance = forest.player.energy;
-  const byDoor = enterDoor(forest, 'caveEntrance');
-  assert.equal(byDoor.player.position, 'cave');
-  assert.equal(byDoor.player.energy, energyBeforeEntrance);
-  assert.deepEqual(getWorldMap(byDoor, 'cave'), travelMap);
-  const exited = enterDoor(byDoor, 'caveExit');
-  assert.equal(exited.player.position, 'forest');
-  assert.equal(exited.player.energy, energyBeforeEntrance);
-  assert.deepEqual(exited.player.avatar, CAVE_RETURN.spawn);
-  assert.deepEqual(exited.player.avatar3d, CAVE_RETURN.spawn3d);
+  const returned = travelTo(forest, 'village');
+  assert.equal(returned.world.tutorialSeed, seed);
+  assert.deepEqual(getWorldMap(returned, 'village'), tutorial);
+  assert.equal(getMapObjects(forest).some((object) => object.id === 'caveEntrance'), false);
+  assert.throws(() => enterDoor(forest, 'caveEntrance'), /Cette porte/);
+  assert.throws(() => travelTo(initial, 'cave'), /destination/);
+  assert.throws(() => gatherResource(initial, 'caveCrystal'), /ressource/);
+  assert.throws(() => startCombat(initial, 'caveLurker'), /créature/);
+  assert.equal(LOCATIONS.cave, undefined);
+  assert.equal(WORLD_MAPS.cave, undefined);
+  assert.equal(getWorldMap(initial, 'cave'), undefined);
+  assert.equal('caveSeed' in initial.world, false);
 
-  const oldSave = createGame('Ancien');
-  oldSave.version = 3;
-  oldSave.player.gold = 99;
-  delete oldSave.world;
-  const migrated = migrateGame(oldSave);
-  assert.equal(migrated.version, GAME_VERSION);
-  assert.equal(migrated.player.gold, 99);
-  assert.equal(migrated.world.caveSeed, createCaveSeed('Ancien'));
-  const reloaded = migrateGame(JSON.parse(JSON.stringify(byTravel)));
-  assert.equal(reloaded.world.caveSeed, seed);
-  assert.deepEqual(getWorldMap(reloaded, 'cave'), travelMap);
+  const reloaded = migrateGame(JSON.parse(JSON.stringify(returned)));
+  assert.equal(reloaded.world.tutorialSeed, seed);
+  assert.deepEqual(getWorldMap(reloaded, 'village'), tutorial);
 });
 
-test('le contenu procédural de la grotte utilise les systèmes de récolte et de combat', () => {
-  const state = travelTo(createGame('Aelin', 'ranger'), 'cave');
-  const gathered = gatherResource(state, 'caveCrystal');
-  assert.equal(getItemCount(gathered, 'caveCrystal'), 1);
-  assert.equal(gathered.player.energy, state.player.energy - 7);
-  const combat = startCombat(state, 'caveLurker');
-  assert.equal(combat.combat.enemyId, 'caveLurker');
-  assert.equal(combat.player.energy, state.player.energy - 5);
+test('une sauvegarde dans l’ancienne grotte migre vers le village sans perdre ses objets', () => {
+  const oldSave = createGame('Ancien', 'ranger', () => 0.25);
+  const tutorialSeed = oldSave.world.tutorialSeed;
+  oldSave.version = 5;
+  oldSave.player.position = 'cave';
+  oldSave.player.avatar = { x: 552, y: 648, direction: 'up' };
+  oldSave.player.avatar3d = { x: 0, z: 8, yaw: 0, pitch: 0 };
+  oldSave.player.gold = 99;
+  oldSave.player.inventory.caveCrystal = 2;
+  oldSave.world.caveSeed = 12345;
+  oldSave.combat = { enemyId: 'caveLurker', health: 58, maxHealth: 58, guard: false, round: 2 };
+
+  const migrated = migrateGame(oldSave);
+  const map = getWorldMap(migrated, 'village');
+  assert.equal(migrated.version, GAME_VERSION);
+  assert.equal(migrated.player.position, 'village');
+  assert.equal(migrated.player.gold, 99);
+  assert.equal(getItemCount(migrated, 'caveCrystal'), 2);
+  assert.equal(migrated.world.tutorialSeed, tutorialSeed);
+  assert.equal('caveSeed' in migrated.world, false);
+  assert.equal(migrated.combat, null);
+  assert.deepEqual(migrated.player.avatar, map.spawn);
+  assert.deepEqual(migrated.player.avatar3d, getSpawn3d(map));
+  assert.equal(isPositionBlocked(map, migrated.player.avatar.x, migrated.player.avatar.y), false);
+  assert.equal(isPositionBlocked3d(map, migrated.player.avatar3d.x, migrated.player.avatar3d.z), false);
 });
 
 test('toutes les portes et leurs points d’arrivée sont sur des cases libres', () => {
@@ -152,11 +157,4 @@ test('toutes les portes et leurs points d’arrivée sont sur des cases libres',
       assert.equal(isPositionBlocked3d(targetMap, target3d.x, target3d.z), false, `${door.id} -> ${door.target} en 3D`);
     }
   }
-});
-
-test('les portes sont inutilisables pendant un combat', () => {
-  let state = createGame('Aelin');
-  state = travelTo(state, 'forest');
-  state = startCombat(state, 'wolf');
-  assert.throws(() => enterDoor(state, 'caveEntrance'), /Terminez d’abord le combat/);
 });
