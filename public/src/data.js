@@ -1,6 +1,6 @@
-import { createTutorialMap } from './tutorialMap.js';
+import { createTutorialWorld } from './tutorialMap.js';
 
-export const GAME_VERSION = 6;
+export const GAME_VERSION = 7;
 export const TRAVEL_COST = 4;
 export const COMBAT_ENTRY_COST = 5;
 export const INN_COST = 8;
@@ -87,9 +87,9 @@ export const LOCATIONS = {
   village: {
     name: 'Brumeval — Zone tutoriel',
     icon: '🏘️',
-    danger: 'Village et grotte · Sans chargement',
+    danger: '1 km² · Sans chargement',
     scene: 'village',
-    description: 'Un village de pierre blonde, trois maisons ouvertes et une grotte accessibles à pied dans la même zone. Les repères restent fixes ; les galeries suivent la graine de votre partie.'
+    description: 'Un monde continu de 1 km² avec Brumeval en son centre, trois maisons ouvertes et une grotte accessible à pied. Les routes relient les quatre bords ; la végétation et les détails extérieurs suivent la graine de votre partie.'
   },
   forest: {
     name: 'Brumebois',
@@ -516,7 +516,7 @@ function createInteriorMap({ target, returnSpawn, returnSpawn3d, obstacles, deco
 }
 
 export const WORLD_MAPS = {
-  village: createTutorialMap(0),
+  village: createTutorialWorld(0),
   forest: {
     cols: 20,
     rows: 11,
@@ -614,7 +614,7 @@ export const WORLD_MAPS = {
 Object.assign(WORLD_MAPS, {
   maelisInterior: createInteriorMap({
     target: 'village',
-    returnSpawn: { x: 264, y: 408, direction: 'down' },
+    returnSpawn: { x: 5208, y: 5880, direction: 'down' },
     returnSpawn3d: { x: -66, z: -10, yaw: Math.PI, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 3, h: 1, type: 'furniture', variant: 'shelf' },
@@ -628,7 +628,7 @@ Object.assign(WORLD_MAPS, {
   }),
   brannInterior: createInteriorMap({
     target: 'village',
-    returnSpawn: { x: 696, y: 408, direction: 'down' },
+    returnSpawn: { x: 5640, y: 5880, direction: 'down' },
     returnSpawn3d: { x: -30, z: -10, yaw: Math.PI, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 3, h: 1, type: 'furniture', variant: 'shelf' },
@@ -642,7 +642,7 @@ Object.assign(WORLD_MAPS, {
   }),
   innInterior: createInteriorMap({
     target: 'village',
-    returnSpawn: { x: 1128, y: 408, direction: 'down' },
+    returnSpawn: { x: 6072, y: 5880, direction: 'down' },
     returnSpawn3d: { x: 6, z: -10, yaw: Math.PI, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 4, h: 1, type: 'furniture', variant: 'counter' },

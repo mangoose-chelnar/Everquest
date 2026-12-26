@@ -61,7 +61,10 @@ test('le build statique est autonome et compatible avec le chemin GitHub Pages',
   const { getWorldMap } = await import(pathToFileURL(path.join(outputDir, 'src', 'worldGeneration.js')).href);
   let state = createGame('Pages', 'ranger');
   const tutorial = getWorldMap(state, 'village');
-  assert.equal(tutorial.layout, 'tutorial');
+  assert.equal(tutorial.layout, 'tutorial-1km2');
+  assert.equal(tutorial.cols, 250);
+  assert.equal(tutorial.rows, 250);
+  assert.equal(tutorial.worldUnits, 1000);
   assert.equal(tutorial.structures.length, 3);
   assert.equal(tutorial.seed, state.world.tutorialSeed);
   assert.equal(tutorial.objects.some((object) => object.kind === 'door'), false);

@@ -15,7 +15,7 @@ import {
   TRAVEL_COST,
   WORLD_MAPS
 } from './data.js';
-import { getSpawn3d } from './worldMath.js';
+import { getSpawn3d, MAP_TILE_PIXELS } from './worldMath.js';
 import { createCaveSeed, getWorldMap } from './worldGeneration.js';
 
 export class GameError extends Error {
@@ -163,7 +163,7 @@ export function createGame(playerName, classId = 'guardian', random = Math.rando
     combat: null,
     stats: { monstersDefeated: 0, itemsGathered: 0, questsCompleted: 0 },
     flags: { dawnRestored: false },
-    world: { tutorialSeed: Math.floor(random() * 1000000000) },
+    world: { tutorialSeed: Math.floor(random() * 1000000000), worldVersion: 2 },
     log: []
   };
   addLog(state, `Bienvenue à Brumeval, ${name}, ${heroClass.name} du val.`);
@@ -180,7 +180,8 @@ export function migrateGame(saved) {
   next.version = GAME_VERSION;
   next.world = {
     tutorialSeed: createCaveSeed(`${next.player.name}:tutorial`),
-    ...next.world
+    ...next.world,
+    worldVersion: 2
   };
   delete next.world.caveSeed;
   if (!CLASSES[next.player.classId]) {
@@ -196,6 +197,15 @@ export function migrateGame(saved) {
     next.player.position = 'village';
     map = getWorldMap(next, 'village');
     resetPosition = true;
+  }
+  const shiftTutorialAvatar = previousVersion >= 5 && previousVersion < 7
+    && next.player.position === 'village' && !resetPosition && next.player.avatar;
+  if (shiftTutorialAvatar) {
+    next.player.avatar = {
+      ...next.player.avatar,
+      x: next.player.avatar.x + map.coreOffset.x * MAP_TILE_PIXELS,
+      y: next.player.avatar.y + map.coreOffset.y * MAP_TILE_PIXELS
+    };
   }
   if (resetPosition) {
     next.combat = null;

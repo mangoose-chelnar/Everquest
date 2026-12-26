@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_VERSION } from '../public/src/data.js';
 import { createGame, migrateGame } from '../public/src/game.js';
-import { createTutorialMap } from '../public/src/tutorialMap.js';
+import { createTutorialMap, createTutorialWorld } from '../public/src/tutorialMap.js';
 import { createCaveSeed, getWorldMap } from '../public/src/worldGeneration.js';
 import {
   getObjectWorldPosition,
@@ -85,7 +85,7 @@ test('le tutoriel est déterministe, variable et fixe ses repères majeurs', () 
 
   const state = createGame('Aelin', 'ranger', () => 0);
   state.world.tutorialSeed = 12345;
-  assert.deepEqual(getWorldMap(state, 'village'), first);
+  assert.deepEqual(getWorldMap(state, 'village'), createTutorialWorld(12345));
   assert.equal(getWorldMap(state, 'village'), getWorldMap(state, 'village'));
 });
 
@@ -163,7 +163,7 @@ test('1000 configurations gardent toute la zone et tous les objets accessibles',
 
 test('les chemins du village aux maisons et à la grotte sont praticables sans chargement', () => {
   const state = createGame('Aelin', 'ranger', () => 0.000042);
-  const map = getWorldMap(state, 'village');
+  const map = createTutorialMap(state.world.tutorialSeed);
   const analysis = analyzeMap(map);
   for (const id of ['maelis', 'brann', 'inn', 'tutorialCrystal', 'tutorialLurker']) {
     const object = map.objects.find((candidate) => candidate.id === id);

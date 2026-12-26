@@ -4,12 +4,45 @@ const TILE_PIXELS = 48;
 const WORLD_SCALE = 4;
 const CAVE = { x: 29, y: 2, w: 14, h: 19 };
 
+export const WORLD_COLS = 250;
+export const WORLD_ROWS = 250;
+export const WORLD_UNITS = 1000;
+export const CHUNK_TILES = 10;
+export const CORE_OFFSET = { x: 103, y: 114 };
+
+const CHUNK_CACHE_LIMIT = 128;
+const chunkCache = new Map();
+const MACRO_ROADS = [
+  { name: 'paved-road', x: 115, y: 135, w: 3, h: 115, texture: 'pavers', color: '#8b8173' },
+  { name: 'paved-road', x: 0, y: 124, w: 104, h: 3, texture: 'pavers', color: '#8b8173' },
+  { name: 'paved-road', x: 146, y: 124, w: 104, h: 3, texture: 'pavers', color: '#8b8173' },
+  { name: 'paved-road', x: 101, y: 0, w: 3, h: 124, texture: 'pavers', color: '#8b8173' },
+  { name: 'paved-road', x: 101, y: 122, w: 7, h: 2, texture: 'pavers', color: '#8b8173' },
+  { name: 'paved-road', x: 115, y: 135, w: 135, h: 3, texture: 'pavers', color: '#8b8173' },
+  { name: 'paved-road', x: 246, y: 124, w: 3, h: 14, texture: 'pavers', color: '#8b8173' }
+];
+const REGIONS = [
+  { id: 'forest', name: 'Forêt du tutoriel', x: 0, y: 0, w: 250, h: 114 },
+  { id: 'hills', name: 'Collines du tutoriel', x: 0, y: 136, w: 250, h: 114 },
+  { id: 'plain', name: 'Plaine occidentale', x: 0, y: 114, w: 103, h: 22 },
+  { id: 'ruins', name: 'Ruines orientales', x: 147, y: 114, w: 103, h: 22 },
+  { id: 'meadow', name: 'Prairie de Brumeval', x: 103, y: 114, w: 44, h: 22 }
+];
+
 function createRandom(seed) {
   let value = seed >>> 0;
   return () => {
     value = (value * 1664525 + 1013904223) >>> 0;
     return value / 4294967296;
   };
+}
+
+function hashText(text) {
+  let hash = 2166136261;
+  for (const character of String(text)) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  }
+  return hash >>> 0;
 }
 
 function tileKey(x, y) {
@@ -279,4 +312,141 @@ export function createTutorialMap(seed = 0) {
   addVillage(map);
   addProceduralCave(map, random);
   return map;
+}
+
+function shiftItem(item, offset) {
+  const shifted = { ...item, x: item.x + offset.x, y: item.y + offset.y };
+  if (item.door) {
+    shifted.door = { ...item.door, x: item.door.x + offset.x, y: item.door.y + offset.y };
+  }
+  return shifted;
+}
+
+function shiftItems(items, offset) {
+  return items.map((item) => shiftItem(item, offset));
+}
+
+function createEmptyChunk(x, y) {
+  return {
+    x,
+    y,
+    obstacles: [],
+    structures: [],
+    groundPatches: [],
+    ceilingPatches: [],
+    props: [],
+    decorations: [],
+    objects: []
+  };
+}
+
+function isCoreTile(world, x, y) {
+  return x >= world.coreOffset.x && x < world.coreOffset.x + world.coreCols
+    && y >= world.coreOffset.y && y < world.coreOffset.y + world.coreRows;
+}
+
+function isRoadTile(world, x, y) {
+  return world.groundPatches.some((patch) => (
+    patch.name === 'paved-road'
+    && x >= patch.x && x < patch.x + patch.w
+    && y >= patch.y && y < patch.y + patch.h
+  ));
+}
+
+function getRegion(world, x, y) {
+  return world.regions.find((region) => (
+    x >= region.x && x < region.x + region.w
+    && y >= region.y && y < region.y + region.h
+  ))?.id ?? 'meadow';
+}
+
+function generateChunk(world, chunkX, chunkY) {
+  const chunk = createEmptyChunk(chunkX, chunkY);
+  const random = createRandom(hashText(`${world.generatorVersion}:${world.seed}:${chunkX}:${chunkY}`));
+  const startX = chunkX * CHUNK_TILES;
+  const startY = chunkY * CHUNK_TILES;
+  const decorationIcons = { forest: '🍄', hills: '🪨', ruins: '📜', plain: '🌾', meadow: '🌼' };
+  for (let y = startY; y < startY + CHUNK_TILES; y += 1) {
+    for (let x = startX; x < startX + CHUNK_TILES; x += 1) {
+      if (isCoreTile(world, x, y) || isRoadTile(world, x, y)) {
+        continue;
+      }
+      const region = getRegion(world, x, y);
+      const obstacleRoll = random();
+      let blocked = false;
+      if (region === 'forest' && obstacleRoll < 0.11) {
+        chunk.obstacles.push({ x, y, w: 1, h: 1, type: 'trees' });
+        blocked = true;
+      } else if (region === 'hills' && obstacleRoll < 0.075) {
+        chunk.obstacles.push({ x, y, w: 1, h: 1, type: 'rock' });
+        blocked = true;
+      } else if (region === 'ruins' && obstacleRoll < 0.055) {
+        chunk.obstacles.push({ x, y, w: 1, h: 1, type: 'column' });
+        blocked = true;
+      } else if (region === 'plain' && obstacleRoll < 0.025) {
+        chunk.obstacles.push({ x, y, w: 1, h: 1, type: 'trees' });
+        blocked = true;
+      } else if (region === 'meadow' && obstacleRoll < 0.012) {
+        chunk.obstacles.push({ x, y, w: 1, h: 1, type: 'trees' });
+        blocked = true;
+      }
+      if (!blocked && random() < 0.035) {
+        chunk.decorations.push({ icon: decorationIcons[region], x, y });
+      }
+    }
+  }
+  return chunk;
+}
+
+export function createTutorialWorld(seed = 0) {
+  const core = createTutorialMap(seed);
+  const offset = { ...CORE_OFFSET };
+  return {
+    ...core,
+    cols: WORLD_COLS,
+    rows: WORLD_ROWS,
+    worldUnits: WORLD_UNITS,
+    chunkTiles: CHUNK_TILES,
+    generatorVersion: 2,
+    layout: 'tutorial-1km2',
+    coreOffset: offset,
+    coreCols: COLS,
+    coreRows: ROWS,
+    regions: REGIONS.map((region) => ({ ...region })),
+    spawn: {
+      ...core.spawn,
+      x: core.spawn.x + offset.x * TILE_PIXELS,
+      y: core.spawn.y + offset.y * TILE_PIXELS
+    },
+    spawn3d: { ...core.spawn3d },
+    obstacles: shiftItems(core.obstacles, offset),
+    structures: shiftItems(core.structures, offset),
+    groundPatches: [
+      ...shiftItems(core.groundPatches, offset),
+      ...MACRO_ROADS.map((patch) => ({ ...patch }))
+    ],
+    ceilingPatches: shiftItems(core.ceilingPatches, offset),
+    props: shiftItems(core.props, offset),
+    decorations: shiftItems(core.decorations, offset),
+    objects: shiftItems(core.objects, offset)
+  };
+}
+
+export function getTutorialChunk(world, chunkX, chunkY) {
+  if (chunkX < 0 || chunkY < 0 || chunkX >= Math.ceil(world.cols / CHUNK_TILES) || chunkY >= Math.ceil(world.rows / CHUNK_TILES)) {
+    return createEmptyChunk(chunkX, chunkY);
+  }
+  const key = `${world.generatorVersion}:${world.seed}:${chunkX}:${chunkY}`;
+  if (chunkCache.has(key)) {
+    const chunk = chunkCache.get(key);
+    chunkCache.delete(key);
+    chunkCache.set(key, chunk);
+    return chunk;
+  }
+  const chunk = generateChunk(world, chunkX, chunkY);
+  if (chunkCache.size >= CHUNK_CACHE_LIMIT) {
+    chunkCache.delete(chunkCache.keys().next().value);
+  }
+  chunkCache.set(key, chunk);
+  return chunk;
 }

@@ -1,5 +1,5 @@
 import { WORLD_MAPS } from './data.js';
-import { createTutorialMap } from './tutorialMap.js';
+import { createTutorialWorld } from './tutorialMap.js';
 
 const tutorialCache = new Map();
 
@@ -24,7 +24,7 @@ function getCachedMap(cache, seed, generate) {
 export function getWorldMap(state, locationId) {
   if (locationId === 'village') {
     const seed = state.world?.tutorialSeed ?? createCaveSeed(`${state.player?.name ?? 'Brumeval'}:tutorial`);
-    return getCachedMap(tutorialCache, seed, createTutorialMap);
+    return getCachedMap(tutorialCache, seed, createTutorialWorld);
   }
   return WORLD_MAPS[locationId];
 }

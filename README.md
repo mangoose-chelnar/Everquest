@@ -30,13 +30,13 @@ Le dossier `dist/` est un artefact généré par `npm run build` ; ne pas le mod
 
 - **Vraie 3D à la première personne** avec Three.js/WebGL : caméra subjective, souris, modèles en volumes, lumières, ombres et brouillard.
 - **Village texturé et PNJ articulés** : pierre, bois, tuiles, tissu et pavés procéduraux, maisons à colombages, puits, étal, lanternes et animations au repos.
-- **Zone tutoriel continue** : village, trois maisons meublées et grotte procédurale accessibles à pied dans la même carte, sans écran de chargement. Les repères majeurs restent fixes ; les galeries varient avec la graine de la nouvelle partie et demeurent identiques dans sa sauvegarde.
+- **Monde continu de 1 km² — fondation technique jouable** : 250 × 250 cases et 625 chunks de 40 m, avec le village, ses trois maisons et sa grotte conservés au centre. Des routes relient les quatre bords et les régions extérieures reçoivent forêts, plaines, ruines et collines procédurales. Les chunks sont invisibles pour le joueur : ils ne changent ni de carte ni de lieu. Les camps supplémentaires, les PNJ extérieurs et les 10 quêtes restent à produire.
 - Vue 2D de dessus conservée comme option avec le bouton **Vue 2D / Vue 3D** et repli automatique si WebGL est indisponible.
 - Choix initial entre trois classes : Gardien, Rôdeur et Mystique.
 - Cinq destinations, cinq créatures, combats au tour par tour et compétences de classe.
 - Trois quêtes, relations persistantes, inventaire, équipement, boutique et progression par niveaux.
 - Maison achetable et quatre améliorations aux effets durables.
-- Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 à 5 et conservation de la graine du tutoriel. Les sauvegardes dans l’ancienne grotte séparée sont replacées au village sans perdre leur inventaire ni leur progression.
+- Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 à 6 et conservation de la graine du tutoriel. Les sauvegardes 5 et 6 conservent leur position dans le noyau centré ; celles de l’ancienne grotte séparée sont replacées au village sans perdre leur inventaire ni leur progression.
 - Interface responsive avec commandes clavier, souris et tactiles.
 
 ## Aperçu
@@ -85,7 +85,7 @@ npm run check
 npm run build
 ```
 
-Les tests couvrent les classes, les combats, les quêtes, les migrations, les portes et leurs points d’arrivée, la connectivité de 1 000 configurations du tutoriel, les chemins continus en 2D/3D, la persistance de la graine, les collisions, les textures, les intérieurs, la grotte et les parcours de l’interface.
+Les tests couvrent les classes, les combats, les quêtes, les migrations, les portes et leurs points d’arrivée, la connectivité de 1 000 noyaux du tutoriel, les routes et les quatre bords du monde 1 km², les chemins continus en 2D/3D, le déterminisme des chunks après éviction, les transitions et la libération de leurs géométries, la persistance de la graine, les collisions, les textures, les intérieurs et les parcours de l’interface.
 
 ## Structure
 
@@ -96,7 +96,8 @@ Les tests couvrent les classes, les combats, les quêtes, les migrations, les po
 - `public/src/game.js` : règles, actions et migrations de sauvegarde.
 - `public/src/world3d.js` : scène WebGL, assemblage du monde et caméra à la première personne.
 - `public/src/worldGeneration.js` : sélection de la carte tutoriel dynamique et des cartes statiques.
-- `public/src/tutorialMap.js` : zone tutoriel continue, repères fixes et galeries procédurales connectées.
+- `public/src/tutorialMap.js` : noyau Brumeval, monde 1 km², routes et chunks procéduraux déterministes.
+- `public/src/worldChunks.js` : cache de chunks visibles et index spatial des collisions.
 - `public/src/worldTextures.js` : textures Canvas procédurales et cycle de vie des matériaux partagés.
 - `public/src/worldModels.js` : maisons, intérieurs, mobilier, grotte et PNJ articulés.
 - `public/src/worldMath.js` : déplacements, collisions et proximité 3D.
@@ -107,4 +108,4 @@ Les tests couvrent les classes, les combats, les quêtes, les migrations, les po
 
 ## Limites du prototype
 
-Il s’agit d’un RPG solo local en 3D low-poly, pas d’un MMO complet : pas de compte, de serveur persistant ou de multijoueur. Les modèles utilisent des géométries Three.js simples et des textures Canvas originales, sans ressources externes. La 3D nécessite WebGL ; la vue 2D reste disponible en repli. La sauvegarde est propre à chaque navigateur et à chaque port utilisé.
+Il s’agit d’un RPG solo local en 3D low-poly, pas d’un MMO complet : pas de compte, de serveur persistant ou de multijoueur. Les modèles utilisent des géométries Three.js simples et des textures Canvas originales, sans ressources externes. La 3D nécessite WebGL ; la vue 2D reste disponible en repli. La sauvegarde est propre à chaque navigateur et à chaque port utilisé. La fondation de 1 km² est jouable, mais les régions extérieures ne contiennent pas encore les 10 quêtes ni plusieurs heures de contenu équilibré.

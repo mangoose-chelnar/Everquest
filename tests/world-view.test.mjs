@@ -15,7 +15,10 @@ test('le canvas dessine, déplace le héros et déclenche les interactions', () 
     arc() {},
     ellipse() {},
     fill() { drawCalls += 1; },
-    fillText() { drawCalls += 1; }
+    fillText() { drawCalls += 1; },
+    save() {},
+    restore() {},
+    translate() {}
   };
   const canvasListeners = {};
   const canvas = {
@@ -71,7 +74,12 @@ test('le canvas dessine, déplace le héros et déclenche les interactions', () 
     }
   });
 
+  assert.equal(canvas.width, 960);
+  assert.equal(canvas.height, 528);
+  assert.notEqual(canvas.width, view.map.cols * 48);
   view.start();
+  assert.equal(view.viewBounds.right - view.viewBounds.left, 960);
+  assert.equal(view.viewBounds.bottom - view.viewBounds.top, 528);
   assert.ok(drawCalls > 50);
   assert.match(prompt.textContent, /ZQSD/);
   assert.equal(typeof windowListeners.keydown, 'function');

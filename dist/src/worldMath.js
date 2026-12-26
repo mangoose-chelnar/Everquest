@@ -1,3 +1,5 @@
+import { getNearbyObstacles } from './worldChunks.js';
+
 export const WORLD_SCALE = 4;
 export const MAP_TILE_PIXELS = 48;
 
@@ -26,7 +28,9 @@ export function isPositionBlocked3d(map, x, z, radius = 0.45) {
   if (x < -halfWidth + radius || x > halfWidth - radius || z < -halfDepth + radius || z > halfDepth - radius) {
     return true;
   }
-  return map.obstacles.some((obstacle) => {
+  const tileX = Math.floor(x / WORLD_SCALE + map.cols / 2);
+  const tileY = Math.floor(z / WORLD_SCALE + map.rows / 2);
+  return getNearbyObstacles(map, tileX, tileY).some((obstacle) => {
     const left = (obstacle.x - map.cols / 2) * WORLD_SCALE - radius;
     const right = (obstacle.x + obstacle.w - map.cols / 2) * WORLD_SCALE + radius;
     const top = (obstacle.y - map.rows / 2) * WORLD_SCALE - radius;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOCATIONS, WORLD_MAPS } from '../public/src/data.js';
 import { createGame } from '../public/src/game.js';
-import { createTutorialMap } from '../public/src/tutorialMap.js';
+import { createTutorialWorld } from '../public/src/tutorialMap.js';
 import { createCaveSeed, getWorldMap } from '../public/src/worldGeneration.js';
 import { getSpawn3d, isPositionBlocked3d } from '../public/src/worldMath.js';
 import { isPositionBlocked } from '../public/src/world.js';
@@ -11,7 +11,7 @@ test('la sélection du tutoriel est déterministe et utilise sa propre graine', 
   const state = createGame('Aelin', 'ranger', () => 0);
   state.world.tutorialSeed = 12345;
   const first = getWorldMap(state, 'village');
-  assert.deepEqual(first, createTutorialMap(12345));
+  assert.deepEqual(first, createTutorialWorld(12345));
   assert.equal(getWorldMap(state, 'village'), first);
   assert.equal(first.seed, 12345);
   assert.notEqual(createCaveSeed('Aelin'), createCaveSeed('Brann'));

@@ -4,6 +4,7 @@ import { getMapObjects } from './world.js';
 import { getNearbyObject3d, getObjectWorldPosition, getSpawn3d, moveAvatar3d, WORLD_SCALE } from './worldMath.js';
 import { createArtLibrary } from './worldTextures.js';
 import { getWorldMap } from './worldGeneration.js';
+import { getVisibleChunkContents } from './worldChunks.js';
 import {
   animateHumanoid,
   createBanner,
@@ -85,6 +86,8 @@ export class World3D {
     this.container.appendChild(this.renderer.domElement);
     this.animatedObjects = [];
     this.animatedNPCs = [];
+    this.chunkGroups = new Map();
+    this.decorationMaterials = new Map();
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleKeyUp = this.handleKeyUp.bind(this);
     this.handleBlur = this.handleBlur.bind(this);
@@ -153,6 +156,8 @@ export class World3D {
     });
     geometries.forEach((geometry) => geometry.dispose());
     this.art.dispose();
+    this.decorationMaterials.clear();
+    this.chunkGroups.clear();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.callbacks.onDestroy?.();
@@ -169,14 +174,19 @@ export class World3D {
     sun.position.set(14, 24, 10);
     sun.castShadow = !this.map.underground;
     sun.shadow.mapSize.set(1024, 1024);
-    const halfWidth = Math.max(35, this.map.cols * WORLD_SCALE / 2);
-    const halfDepth = Math.max(35, this.map.rows * WORLD_SCALE / 2);
+    const largeWorld = this.map.layout === 'tutorial-1km2';
+    const halfWidth = largeWorld ? 60 : Math.max(35, this.map.cols * WORLD_SCALE / 2);
+    const halfDepth = largeWorld ? 60 : Math.max(35, this.map.rows * WORLD_SCALE / 2);
     sun.shadow.camera.left = -halfWidth;
     sun.shadow.camera.right = halfWidth;
     sun.shadow.camera.top = halfDepth;
     sun.shadow.camera.bottom = -halfDepth;
     sun.shadow.camera.far = 100;
+    this.sun = largeWorld ? sun : null;
     this.scene.add(sun);
+    if (largeWorld) {
+      this.scene.add(sun.target);
+    }
   }
 
   buildMap() {
@@ -247,6 +257,59 @@ export class World3D {
       this.buildDecoration(decoration.icon, position.x, position.z);
     });
     this.buildHousingDetails();
+  }
+
+  buildChunk(chunk) {
+    const previousChildren = new Set(this.scene.children);
+    (chunk.groundPatches ?? []).forEach((patch, index) => this.buildGroundPatch(patch, index));
+    (chunk.ceilingPatches ?? []).forEach((patch) => this.buildCeilingPatch(patch));
+    (chunk.structures ?? []).forEach((structure) => this.buildStructure(structure));
+    chunk.obstacles.forEach((obstacle) => this.buildObstacle(obstacle));
+    (chunk.props ?? []).forEach((prop) => this.buildProp(prop));
+    chunk.decorations.forEach((decoration) => {
+      const position = getObjectWorldPosition(decoration, this.map);
+      this.buildDecoration(decoration.icon, position.x, position.z);
+    });
+    const group = new THREE.Group();
+    const additions = this.scene.children.filter((child) => !previousChildren.has(child));
+    additions.forEach((child) => {
+      this.scene.remove(child);
+      group.add(child);
+    });
+    group.name = 'world-chunk';
+    group.userData.chunk = { x: chunk.x, y: chunk.y };
+    this.scene.add(group);
+    this.chunkGroups.set(`${chunk.x}:${chunk.y}`, group);
+  }
+
+  updateChunks() {
+    if (this.map.layout !== 'tutorial-1km2') {
+      return;
+    }
+    const tileX = Math.floor(this.avatar.x / WORLD_SCALE + this.map.cols / 2);
+    const tileY = Math.floor(this.avatar.z / WORLD_SCALE + this.map.rows / 2);
+    const chunks = getVisibleChunkContents(this.map, tileX, tileY, 2);
+    const desired = new Set(chunks.map((chunk) => `${chunk.x}:${chunk.y}`));
+    for (const [key, group] of this.chunkGroups) {
+      if (desired.has(key)) {
+        continue;
+      }
+      const geometries = new Set();
+      group.traverse((object) => {
+        if (object.geometry) {
+          geometries.add(object.geometry);
+        }
+      });
+      geometries.forEach((geometry) => geometry.dispose());
+      this.scene.remove(group);
+      this.chunkGroups.delete(key);
+    }
+    chunks.forEach((chunk) => {
+      const key = `${chunk.x}:${chunk.y}`;
+      if (!this.chunkGroups.has(key)) {
+        this.buildChunk(chunk);
+      }
+    });
   }
 
   buildGroundPatch(patch, index) {
@@ -390,6 +453,16 @@ export class World3D {
       this.scene.add(group);
       return;
     }
+    if (obstacle.type === 'rock') {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 0), this.art.materials.caveStone);
+      rock.name = 'rock';
+      rock.position.set(x, 0.85, z);
+      rock.scale.set(1, 0.75, 1);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      this.scene.add(rock);
+      return;
+    }
     if (obstacle.type === 'houseWall') {
       return;
     }
@@ -425,12 +498,17 @@ export class World3D {
     } else {
       geometry = new THREE.OctahedronGeometry(0.38, 0);
     }
-    const mesh = new THREE.Mesh(geometry, this.art.createMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: ['🔔', '🕯️', '✨', '💎'].includes(icon) ? 0.65 : 0.05,
-      roughness: 0.75
-    }));
+    const emissiveIntensity = ['🔔', '🕯️', '✨', '💎'].includes(icon) ? 0.65 : 0.05;
+    const materialKey = `${color}:${emissiveIntensity}`;
+    if (!this.decorationMaterials.has(materialKey)) {
+      this.decorationMaterials.set(materialKey, this.art.createMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity,
+        roughness: 0.75
+      }));
+    }
+    const mesh = new THREE.Mesh(geometry, this.decorationMaterials.get(materialKey));
     mesh.position.set(x, icon === '🕯️' ? 1.25 : 0.55, z);
     mesh.castShadow = true;
     this.scene.add(mesh);
@@ -655,6 +733,12 @@ export class World3D {
     this.camera.position.set(this.avatar.x, 1.65, this.avatar.z);
     this.camera.rotation.y = this.avatar.yaw;
     this.camera.rotation.x = this.avatar.pitch;
+    if (this.sun) {
+      this.sun.position.set(this.avatar.x + 14, 24, this.avatar.z + 10);
+      this.sun.target.position.set(this.avatar.x, 0, this.avatar.z);
+      this.sun.target.updateMatrixWorld();
+    }
+    this.updateChunks();
   }
 
   handleBlur() {

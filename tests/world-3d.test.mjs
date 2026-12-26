@@ -93,6 +93,8 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
     assert.equal(view.camera.isPerspectiveCamera, true);
     assert.equal(container.child, domElement);
     assert.ok(view.objects.length > 0);
+    assert.ok(view.chunkGroups.size > 0);
+    assert.ok(view.chunkGroups.size <= 25);
     const houses = [];
     const roads = [];
     const lanterns = [];
@@ -153,6 +155,25 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
     assert.match(prompt.textContent, /Glissez dans la vue pour pivoter/);
     view.handleCanvasClick();
     assert.equal(pointerRequests, 1);
+    const initialChunkKey = [...view.chunkGroups.keys()].sort().join('|');
+    let chunkDisposals = 0;
+    view.chunkGroups.forEach((group) => group.traverse((object) => {
+      if (object.geometry) {
+        object.geometry.addEventListener('dispose', () => {
+          chunkDisposals += 1;
+        });
+      }
+    }));
+    view.avatar = { ...view.avatar, x: view.avatar.x + 40 };
+    view.updateCamera();
+    const nextChunkKey = [...view.chunkGroups.keys()].sort().join('|');
+    assert.notEqual(nextChunkKey, initialChunkKey);
+    assert.ok(view.chunkGroups.size <= 25);
+    assert.ok(chunkDisposals > 0);
+    view.buildDecoration('🌼', 0, 0);
+    const sharedMaterialCount = view.decorationMaterials.size;
+    view.buildDecoration('🌼', 1, 1);
+    assert.equal(view.decorationMaterials.size, sharedMaterialCount);
     assert.deepEqual(warnings, []);
   } finally {
     view.destroy();
