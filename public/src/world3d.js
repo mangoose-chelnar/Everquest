@@ -43,13 +43,16 @@ export class World3D {
     this.moveBob = 0;
     this.prompt = document.querySelector('#world-prompt');
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(this.map.ground);
-    this.scene.fog = new THREE.Fog(this.map.ground, 15, 52);
+    const skyColor = new THREE.Color(this.map.ground).lerp(new THREE.Color(0x9fb4c0), 0.55);
+    this.scene.background = skyColor;
+    this.scene.fog = new THREE.Fog(skyColor, 18, 60);
     this.camera = new THREE.PerspectiveCamera(66, 1, 0.08, 90);
     this.camera.rotation.order = 'YXZ';
     this.renderer = callbacks.createRenderer?.() ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio ?? 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.35;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.className = 'world-3d-canvas';
@@ -119,9 +122,9 @@ export class World3D {
   }
 
   buildLighting() {
-    const hemisphere = new THREE.HemisphereLight(0xc9d8ff, 0x263328, 1.65);
+    const hemisphere = new THREE.HemisphereLight(0xc9d8ff, 0x263328, 2);
     this.scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight(0xffe2a8, 2.4);
+    const sun = new THREE.DirectionalLight(0xffe2a8, 2.8);
     sun.position.set(14, 24, 10);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -138,7 +141,7 @@ export class World3D {
     const depth = this.map.rows * WORLD_SCALE;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
-      new THREE.MeshStandardMaterial({ color: this.map.ground, roughness: 1 })
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(this.map.ground).multiplyScalar(1.25), roughness: 1 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -440,7 +443,8 @@ export class World3D {
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe0b892 }));
     hand.position.set(0, -0.28, 0.03);
     this.weapon.add(hand);
-    this.weapon.position.set(0.42, -0.32, -0.72);
+    this.weapon.scale.setScalar(0.65);
+    this.weapon.position.set(0.38, -0.3, -0.85);
     this.weapon.rotation.set(-0.15, 0.1, -0.1);
     this.camera.add(this.weapon);
     this.scene.add(this.camera);
@@ -553,7 +557,7 @@ export class World3D {
     if (moving) {
       this.moveBob += delta * 10;
     }
-    this.weapon.position.y = -0.32 + (moving ? Math.sin(this.moveBob * 0.5) * 0.018 : 0);
+    this.weapon.position.y = -0.3 + (moving ? Math.sin(this.moveBob * 0.5) * 0.018 : 0);
     if (this.water) {
       this.water.position.y = 0.07 + Math.sin(time / 900) * 0.025;
     }

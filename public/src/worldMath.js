@@ -2,6 +2,9 @@ export const WORLD_SCALE = 4;
 export const MAP_TILE_PIXELS = 48;
 
 export function getSpawn3d(map) {
+  if (map.spawn3d) {
+    return { ...map.spawn3d };
+  }
   return {
     x: (map.spawn.x / MAP_TILE_PIXELS - map.cols / 2) * WORLD_SCALE,
     z: (map.spawn.y / MAP_TILE_PIXELS - map.rows / 2) * WORLD_SCALE,

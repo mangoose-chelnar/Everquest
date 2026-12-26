@@ -413,6 +413,7 @@ export const WORLD_MAPS = {
     ground: '#2c4438',
     accent: '#d8b76e',
     spawn: { x: 480, y: 456, direction: 'up' },
+    spawn3d: { x: 0, z: 8, yaw: 0, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 5, h: 2, type: 'house' },
       { x: 14, y: 1, w: 5, h: 2, type: 'house' },
@@ -437,6 +438,7 @@ export const WORLD_MAPS = {
     ground: '#173b30',
     accent: '#78b895',
     spawn: { x: 480, y: 456, direction: 'up' },
+    spawn3d: { x: 0, z: 12, yaw: 0, pitch: 0 },
     obstacles: [
       { x: 1, y: 1, w: 2, h: 2, type: 'trees' },
       { x: 16, y: 1, w: 3, h: 2, type: 'trees' },
@@ -462,6 +464,7 @@ export const WORLD_MAPS = {
     ground: '#1d4049',
     accent: '#69a9b7',
     spawn: { x: 480, y: 456, direction: 'up' },
+    spawn3d: { x: 0, z: 12, yaw: 0, pitch: 0 },
     obstacles: [
       { x: 5, y: 2, w: 10, h: 5, type: 'water' }
     ],
@@ -481,6 +484,7 @@ export const WORLD_MAPS = {
     ground: '#37323f',
     accent: '#b99ade',
     spawn: { x: 480, y: 456, direction: 'up' },
+    spawn3d: { x: 0, z: 10, yaw: 0, pitch: 0 },
     obstacles: [
       { x: 3, y: 2, w: 1, h: 1, type: 'column' },
       { x: 7, y: 2, w: 1, h: 1, type: 'column' },
@@ -504,6 +508,7 @@ export const WORLD_MAPS = {
     ground: '#4a3d2c',
     accent: '#d8b76e',
     spawn: { x: 480, y: 456, direction: 'up' },
+    spawn3d: { x: 0, z: 10, yaw: 0, pitch: 0 },
     obstacles: [
       { x: 6, y: 1, w: 8, h: 3, type: 'house' }
     ],

@@ -26,6 +26,12 @@ Sous Windows PowerShell, utiliser `npm.cmd install` puis `node server.mjs` évit
 - Sauvegarde automatique dans le `localStorage`, avec migration des versions 1 et 2 sans perdre la progression.
 - Interface responsive avec commandes clavier, souris et tactiles.
 
+## Aperçu
+
+![Vue 3D à la première personne dans Brumeval](docs/brumeval-3d.png)
+
+*Capture réelle dans Chromium avec WebGL. Voir aussi le [gros plan sur la vue 3D](docs/brumeval-3d-view.png) et [l’écran de choix des classes](docs/brumeval-classes.png).*
+
 ## Classes
 
 | Classe | Points de vie | Énergie | Spécialité | Compétence active |
