@@ -15,6 +15,17 @@ Ouvrir [http://127.0.0.1:5173](http://127.0.0.1:5173). Le serveur écoute unique
 
 Sous Windows PowerShell, utiliser `npm.cmd install` puis `node server.mjs` évite le blocage de `npm.ps1`. La commande `npm install` est nécessaire après chaque nouvelle installation pour obtenir Three.js ; aucun build n’est requis.
 
+## Build statique et GitHub Pages
+
+```sh
+npm install
+npm run build
+```
+
+La commande génère `dist/` avec le jeu, Three.js minifié et sa licence, sans CDN ni étape de bundling. Les URL du HTML généré sont relatives : le dossier fonctionne à la racine d’un domaine comme sous le chemin projet de GitHub Pages. Le fichier `.nojekyll` est inclus. Pour publier cette version, sélectionner `dist/` comme dossier source de GitHub Pages après avoir poussé le build sur la branche choisie.
+
+Le dossier `dist/` est un artefact généré par `npm run build` ; ne pas le modifier à la main. Le test `tests/static-build.test.mjs` vérifie les fichiers, les imports, les règles du jeu copiées et les URL sous `/Everquest/`.
+
 ## Fonctionnalités
 
 - **Vraie 3D à la première personne** avec Three.js/WebGL : caméra subjective, souris, modèles en volumes, lumières, ombres et brouillard.
@@ -70,6 +81,7 @@ En vue 2D, les déplacements restent identiques et un clic sur la carte interagi
 ```sh
 npm test
 npm run check
+npm run build
 ```
 
 Les tests couvrent les classes, les combats, les quêtes, les migrations, les portes et leurs points d’arrivée, la connectivité de nombreuses graines procédurales, les collisions 2D/3D, les textures, les intérieurs, la grotte et les parcours de l’interface.
@@ -77,6 +89,8 @@ Les tests couvrent les classes, les combats, les quêtes, les migrations, les po
 ## Structure
 
 - `server.mjs` : serveur statique local et distribution de Three.js.
+- `scripts/build-static.mjs` : génération reproductible du build autonome dans `dist/`.
+- `dist/` : artefact statique généré, publiable comme racine GitHub Pages.
 - `public/src/data.js` : classes, cartes, objets, quêtes et améliorations.
 - `public/src/game.js` : règles, actions et migrations de sauvegarde.
 - `public/src/world3d.js` : scène WebGL, assemblage du monde et caméra à la première personne.

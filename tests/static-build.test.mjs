@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { buildStatic } from '../scripts/build-static.mjs';
+
+async function collectJavaScriptFiles(directory) {
+  const files = [];
+  const entries = await readdir(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await collectJavaScriptFiles(entryPath));
+    } else if (entry.name.endsWith('.js')) {
+      files.push(entryPath);
+    }
+  }
+  return files;
+}
+
+test('le build statique est autonome et compatible avec le chemin GitHub Pages', async (t) => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), 'brumeval-pages-'));
+  t.after(() => rm(outputDir, { recursive: true, force: true }));
+  const result = await buildStatic(outputDir);
+  assert.equal(result.outputDir, outputDir);
+  assert.ok(result.fileCount >= 14);
+  assert.ok(result.bytes > 500000);
+
+  const html = await readFile(path.join(outputDir, 'index.html'), 'utf8');
+  assert.match(html, /href="\.\/styles\.css"/);
+  assert.match(html, /src="\.\/src\/main\.js"/);
+  assert.doesNotMatch(html, /(?:src|href)="\//);
+  const importMapMatch = html.match(/<script type="importmap">(.*?)<\/script>/s);
+  assert.ok(importMapMatch);
+  const importMap = JSON.parse(importMapMatch[1]);
+  assert.equal(importMap.imports.three, './vendor/three/three.module.min.js');
+  const pagesBase = 'https://mangoose-chelnar.github.io/Everquest/';
+  assert.equal(new URL('./src/main.js', pagesBase).pathname, '/Everquest/src/main.js');
+  assert.equal(new URL(importMap.imports.three, pagesBase).pathname, '/Everquest/vendor/three/three.module.min.js');
+  assert.equal((await stat(path.join(outputDir, '.nojekyll'))).isFile(), true);
+  assert.equal((await stat(path.join(outputDir, 'vendor', 'three', 'LICENSE'))).isFile(), true);
+
+  const javascriptFiles = await collectJavaScriptFiles(path.join(outputDir, 'src'));
+  assert.ok(javascriptFiles.length >= 9);
+  for (const file of javascriptFiles) {
+    const source = await readFile(file, 'utf8');
+    for (const match of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+      const importedPath = path.resolve(path.dirname(file), match[1]);
+      assert.equal((await stat(importedPath)).isFile(), true, `${file} -> ${match[1]}`);
+    }
+  }
+
+  const three = await import(pathToFileURL(path.join(outputDir, 'vendor', 'three', 'three.module.min.js')).href);
+  assert.equal(three.REVISION, '170');
+  const { createGame, enterDoor, travelTo } = await import(pathToFileURL(path.join(outputDir, 'src', 'game.js')).href);
+  let state = createGame('Pages', 'ranger');
+  state = enterDoor(state, 'maelisDoor');
+  assert.equal(state.player.position, 'maelisInterior');
+  state = enterDoor(state, 'exit');
+  state = travelTo(state, 'cave');
+  assert.equal(state.player.position, 'cave');
+  assert.ok(state.world.caveSeed > 0);
+});
