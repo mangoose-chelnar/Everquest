@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { createGame } from '../public/src/game.js';
 import { getObjectWorldPosition } from '../public/src/worldMath.js';
 import { World3D } from '../public/src/world3d.js';
+import { createCanvasMock } from './helpers/canvasMock.mjs';
 
 test('la scène Three.js construit le monde et anime la caméra sans erreur de matériau', () => {
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args.join(' '));
   const prompt = { textContent: '', classList: { toggle() {} } };
-  const context2d = { fillRect() {}, fillText() {} };
   const domElement = {
     className: '',
     tabIndex: 0,
@@ -53,13 +53,7 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
       return selector === '#world-prompt' ? prompt : null;
     },
     createElement() {
-      return {
-        width: 256,
-        height: 64,
-        getContext() {
-          return context2d;
-        }
-      };
+      return createCanvasMock(256, 64);
     },
     addEventListener() {},
     removeEventListener() {},
@@ -94,6 +88,22 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
     assert.equal(view.camera.isPerspectiveCamera, true);
     assert.equal(container.child, domElement);
     assert.ok(view.objects.length > 0);
+    const houses = [];
+    const roads = [];
+    const lanterns = [];
+    view.scene.traverse((object) => {
+      if (object.name === 'half-timbered-house') houses.push(object);
+      if (object.name === 'paved-road') roads.push(object);
+      if (object.name === 'road-lantern') lanterns.push(object);
+    });
+    assert.equal(houses.length, 3);
+    assert.ok(houses.every((house) => house.userData.windows.length === 4));
+    assert.equal(roads.length, 2);
+    assert.equal(lanterns.length, 6);
+    assert.ok(view.scene.getObjectByName('village-well'));
+    assert.ok(view.scene.getObjectByName('lyra-market-stall'));
+    assert.equal(view.animatedNPCs.length, 3);
+    const initialHeadRotation = view.animatedNPCs[0].userData.rig.head.rotation.y;
 
     const initialZ = view.avatar.z;
     view.nudge('up');
@@ -105,6 +115,7 @@ test('la scène Three.js construit le monde et anime la caméra sans erreur de m
     view.animate(1016);
     view.keys.clear();
     assert.equal(renderer.renderCalls, 2);
+    assert.notEqual(view.animatedNPCs[0].userData.rig.head.rotation.y, initialHeadRotation);
 
     const maelis = view.objects.find((object) => object.id === 'maelis');
     const position = getObjectWorldPosition(maelis, view.map);

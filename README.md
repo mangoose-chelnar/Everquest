@@ -18,6 +18,7 @@ Sous Windows PowerShell, utiliser `npm.cmd install` puis `node server.mjs` évit
 ## Fonctionnalités
 
 - **Vraie 3D à la première personne** avec Three.js/WebGL : caméra subjective, souris, modèles en volumes, lumières, ombres et brouillard.
+- **Village texturé et PNJ articulés** : pierre, bois, tuiles, tissu et pavés procéduraux, maisons à colombages, puits, étal, lanternes et animations au repos.
 - Vue 2D de dessus conservée comme option avec le bouton **Vue 2D / Vue 3D** et repli automatique si WebGL est indisponible.
 - Choix initial entre trois classes : Gardien, Rôdeur et Mystique.
 - Cinq lieux, quatre créatures, combats au tour par tour et compétences de classe.
@@ -70,14 +71,16 @@ npm test
 npm run check
 ```
 
-Les tests couvrent les classes, les combats, les quêtes, les migrations, les collisions 2D/3D, la proximité, la construction de la scène Three.js et les parcours de l’interface.
+Les tests couvrent les classes, les combats, les quêtes, les migrations, les collisions 2D/3D, la proximité, les textures procédurales, les modèles et animations 3D, la construction de la scène Three.js et les parcours de l’interface.
 
 ## Structure
 
 - `server.mjs` : serveur statique local et distribution de Three.js.
 - `public/src/data.js` : classes, cartes, objets, quêtes et améliorations.
 - `public/src/game.js` : règles, actions et migrations de sauvegarde.
-- `public/src/world3d.js` : scène WebGL, modèles 3D et caméra à la première personne.
+- `public/src/world3d.js` : scène WebGL, assemblage du monde et caméra à la première personne.
+- `public/src/worldTextures.js` : textures Canvas procédurales et cycle de vie des matériaux partagés.
+- `public/src/worldModels.js` : maisons, mobilier du village et PNJ articulés.
 - `public/src/worldMath.js` : déplacements, collisions et proximité 3D.
 - `public/src/world.js` : rendu canvas et interactions 2D.
 - `public/src/main.js` : interface et choix 2D/3D.
@@ -86,4 +89,4 @@ Les tests couvrent les classes, les combats, les quêtes, les migrations, les co
 
 ## Limites du prototype
 
-Il s’agit d’un RPG solo local en 3D low-poly, pas d’un MMO complet : pas de compte, de serveur persistant ou de multijoueur. Les modèles sont construits avec des géométries Three.js simples. La 3D nécessite WebGL ; la vue 2D reste disponible en repli. La sauvegarde est propre à chaque navigateur et à chaque port utilisé.
+Il s’agit d’un RPG solo local en 3D low-poly, pas d’un MMO complet : pas de compte, de serveur persistant ou de multijoueur. Les modèles utilisent des géométries Three.js simples et des textures Canvas originales, sans ressources externes. La 3D nécessite WebGL ; la vue 2D reste disponible en repli. La sauvegarde est propre à chaque navigateur et à chaque port utilisé.

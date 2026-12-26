@@ -2,6 +2,19 @@ import * as THREE from 'three';
 import { CLASSES, WORLD_MAPS } from './data.js';
 import { getMapObjects } from './world.js';
 import { getNearbyObject3d, getObjectWorldPosition, getSpawn3d, moveAvatar3d, WORLD_SCALE } from './worldMath.js';
+import { createArtLibrary } from './worldTextures.js';
+import {
+  animateHumanoid,
+  createBanner,
+  createBarrel,
+  createCrate,
+  createFence,
+  createHouse,
+  createHumanoid,
+  createLantern,
+  createMarketStall,
+  createWell
+} from './worldModels.js';
 
 const KEY_DIRECTIONS = {
   arrowup: 'up',
@@ -34,6 +47,7 @@ export class World3D {
     this.container = container;
     this.state = state;
     this.callbacks = callbacks;
+    this.art = createArtLibrary();
     this.map = WORLD_MAPS[state.player.position];
     this.objects = getMapObjects(state);
     this.avatar = state.player.avatar3d ?? getSpawn3d(this.map);
@@ -60,6 +74,7 @@ export class World3D {
     this.renderer.domElement.setAttribute('aria-label', 'Monde 3D à la première personne. Cliquez pour regarder avec la souris.');
     this.container.appendChild(this.renderer.domElement);
     this.animatedObjects = [];
+    this.animatedNPCs = [];
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleKeyUp = this.handleKeyUp.bind(this);
     this.handleBlur = this.handleBlur.bind(this);
@@ -106,16 +121,14 @@ export class World3D {
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
     }
+    const geometries = new Set();
     this.scene.traverse((object) => {
-      object.geometry?.dispose();
-      if (object.material) {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        materials.forEach((material) => {
-          material.map?.dispose();
-          material.dispose();
-        });
+      if (object.geometry) {
+        geometries.add(object.geometry);
       }
     });
+    geometries.forEach((geometry) => geometry.dispose());
+    this.art.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.callbacks.onDestroy?.();
@@ -139,27 +152,110 @@ export class World3D {
   buildMap() {
     const width = this.map.cols * WORLD_SCALE;
     const depth = this.map.rows * WORLD_SCALE;
+    const groundColor = new THREE.Color(this.map.ground).lerp(new THREE.Color(0xffffff), 0.18);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(this.map.ground).multiplyScalar(1.25), roughness: 1 })
+      this.art.createMaterial({
+        color: groundColor,
+        map: this.art.cloneTexture('grass', width / 5, depth / 5),
+        roughness: 1
+      })
     );
+    ground.name = 'textured-ground';
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    const grid = new THREE.GridHelper(width, this.map.cols, this.map.accent, this.map.accent);
-    grid.scale.z = depth / width;
-    grid.position.y = 0.015;
-    grid.material.transparent = true;
-    grid.material.opacity = 0.11;
-    this.scene.add(grid);
+    if (!['village', 'home'].includes(this.state.player.position)) {
+      const grid = new THREE.GridHelper(width, this.map.cols, this.map.accent, this.map.accent);
+      grid.scale.z = depth / width;
+      grid.position.y = 0.015;
+      grid.material.transparent = true;
+      grid.material.opacity = 0.06;
+      this.art.trackMaterial(grid.material);
+      this.scene.add(grid);
+    }
 
     this.map.obstacles.forEach((obstacle) => this.buildObstacle(obstacle));
     this.map.decorations.forEach((decoration) => {
       const position = getObjectWorldPosition(decoration, this.map);
       this.buildDecoration(decoration.icon, position.x, position.z);
     });
+    if (this.state.player.position === 'village') {
+      this.buildVillageDetails();
+    }
     this.buildHousingDetails();
+  }
+
+  buildRoad(width, depth, x, z, y, repeatX, repeatY) {
+    const road = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, depth),
+      this.art.createMaterial({
+        map: this.art.cloneTexture('pavers', repeatX, repeatY),
+        color: 0xd8cbb5,
+        roughness: 1,
+        polygonOffset: true,
+        polygonOffsetFactor: -1
+      })
+    );
+    road.name = 'paved-road';
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(x, y, z);
+    road.receiveShadow = true;
+    this.scene.add(road);
+    return road;
+  }
+
+  buildVillageDetails() {
+    this.buildRoad(4.4, 44, 0, 0, 0.025, 2, 20);
+    this.buildRoad(38, 3.4, 0, -4, 0.04, 18, 2);
+
+    const well = createWell(this.art);
+    well.position.set(-5, 0, 3);
+    this.scene.add(well);
+
+    const stall = createMarketStall(this.art);
+    stall.position.set(3, 0, -10.5);
+    this.scene.add(stall);
+
+    const lanternPositions = [
+      [-2.8, -1], [2.8, -1],
+      [-2.8, 7], [2.8, 7],
+      [-2.8, 15], [2.8, 15]
+    ];
+    lanternPositions.forEach(([x, z], index) => {
+      const lantern = createLantern(this.art, index % 2 === 0);
+      lantern.position.set(x, 0, z);
+      if (x > 0) {
+        lantern.rotation.y = Math.PI;
+      }
+      this.scene.add(lantern);
+    });
+
+    for (const x of [-10, 10]) {
+      const fence = createFence(6, this.art);
+      fence.position.set(x, 0, 5);
+      this.scene.add(fence);
+    }
+    for (const x of [-14, 14]) {
+      const banner = createBanner(this.art);
+      banner.position.set(x, 0, -8);
+      if (x < 0) {
+        banner.rotation.y = Math.PI;
+      }
+      this.scene.add(banner);
+    }
+
+    const crate = createCrate(this.art);
+    crate.position.set(13, 0, -8);
+    this.scene.add(crate);
+    const barrel = createBarrel(this.art);
+    barrel.position.set(15, 0, -8);
+    this.scene.add(barrel);
+    const herbCrate = createCrate(this.art);
+    herbCrate.position.set(-13, 0, -8);
+    herbCrate.scale.setScalar(0.8);
+    this.scene.add(herbCrate);
   }
 
   buildObstacle(obstacle) {
@@ -170,7 +266,7 @@ export class World3D {
     if (obstacle.type === 'water') {
       const water = new THREE.Mesh(
         new THREE.PlaneGeometry(width, depth),
-        new THREE.MeshPhongMaterial({ color: 0x2b7282, transparent: true, opacity: 0.82, shininess: 110 })
+        this.art.trackMaterial(new THREE.MeshPhongMaterial({ color: 0x2b7282, transparent: true, opacity: 0.82, shininess: 110 }))
       );
       water.rotation.x = -Math.PI / 2;
       water.position.set(x, 0.07, z);
@@ -188,37 +284,14 @@ export class World3D {
       return;
     }
     if (obstacle.type === 'house') {
-      const group = new THREE.Group();
-      const walls = new THREE.Mesh(
-        new THREE.BoxGeometry(width, 3.2, depth),
-        new THREE.MeshStandardMaterial({ color: 0x6a5138, roughness: 0.95 })
-      );
-      walls.position.y = 1.6;
-      walls.castShadow = true;
-      walls.receiveShadow = true;
-      group.add(walls);
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(Math.max(width, depth) * 0.72, 2.1, 4),
-        new THREE.MeshStandardMaterial({ color: 0x302722, roughness: 0.9 })
-      );
-      roof.position.y = 4.15;
-      roof.rotation.y = Math.PI / 4;
-      roof.scale.z = depth / width;
-      roof.castShadow = true;
-      group.add(roof);
-      const door = new THREE.Mesh(
-        new THREE.BoxGeometry(0.85, 1.8, 0.12),
-        new THREE.MeshStandardMaterial({ color: 0x241c17 })
-      );
-      door.position.set(0, 0.9, depth / 2 + 0.07);
-      group.add(door);
+      const group = createHouse(width, depth, this.art);
       group.position.set(x, 0, z);
       this.scene.add(group);
       return;
     }
     const column = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.55, 3.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x81788a, roughness: 0.95 })
+      this.art.materials.stone
     );
     column.position.set(x, 1.7, z);
     column.castShadow = true;
@@ -242,7 +315,7 @@ export class World3D {
     } else {
       geometry = new THREE.OctahedronGeometry(0.38, 0);
     }
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+    const mesh = new THREE.Mesh(geometry, this.art.createMaterial({
       color,
       emissive: color,
       emissiveIntensity: ['🔔', '🕯️', '✨'].includes(icon) ? 0.65 : 0.05,
@@ -283,6 +356,9 @@ export class World3D {
       if (object.id === 'spirit') {
         this.animatedObjects.push(group);
       }
+      if (object.kind === 'npc') {
+        this.animatedNPCs.push(group);
+      }
       const nameColor = object.kind === 'enemy' ? '#f0a294' : object.kind === 'npc' ? '#f0d58e' : '#d7dfd6';
       const label = this.createNameSprite(object.name, nameColor);
       label.position.y = object.kind === 'enemy' && object.id === 'guardian' ? 3.8 : 2.75;
@@ -291,7 +367,7 @@ export class World3D {
 
     this.highlight = new THREE.Mesh(
       new THREE.RingGeometry(0.72, 0.9, 32),
-      new THREE.MeshBasicMaterial({ color: this.map.accent, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      this.art.trackMaterial(new THREE.MeshBasicMaterial({ color: this.map.accent, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }))
     );
     this.highlight.rotation.x = -Math.PI / 2;
     this.highlight.position.y = 0.04;
@@ -301,16 +377,15 @@ export class World3D {
 
   createObjectModel(object) {
     if (object.kind === 'npc') {
-      const colors = { maelis: 0x5f9e78, brann: 0x9a6a43, lyra: 0x8c6aa8 };
-      return this.createHumanoid(colors[object.id] ?? 0x7c8b80, 1);
+      return createHumanoid(this.art, { id: object.id, scale: 1 });
     }
     if (object.kind === 'rest') {
       const group = new THREE.Group();
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(2, 0.45, 1.1), new THREE.MeshStandardMaterial({ color: 0x725139 }));
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(2, 0.45, 1.1), this.art.materials.wood);
       bed.position.y = 0.35;
       bed.castShadow = true;
       group.add(bed);
-      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.85), new THREE.MeshStandardMaterial({ color: 0xd8d0b8 }));
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.85), this.art.materials.fabricCream);
       pillow.position.set(-0.62, 0.68, 0);
       group.add(pillow);
       return group;
@@ -318,10 +393,11 @@ export class World3D {
     if (object.kind === 'resource') {
       const group = new THREE.Group();
       const color = object.id === 'moonHerb' ? 0x8fc7b0 : 0x79563a;
+      const material = this.art.createMaterial({ color, emissive: color, emissiveIntensity: object.id === 'moonHerb' ? 0.25 : 0 });
       for (let index = 0; index < 4; index += 1) {
         const mesh = new THREE.Mesh(
           object.id === 'moonHerb' ? new THREE.ConeGeometry(0.18, 0.9, 5) : new THREE.CylinderGeometry(0.12, 0.16, 1.2, 6),
-          new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: object.id === 'moonHerb' ? 0.25 : 0 })
+          material
         );
         mesh.position.set((index - 1.5) * 0.28, 0.5, (index % 2) * 0.25);
         mesh.rotation.z = (index - 1.5) * 0.12;
@@ -332,7 +408,7 @@ export class World3D {
     }
     if (object.id === 'spirit') {
       const group = new THREE.Group();
-      const material = new THREE.MeshStandardMaterial({ color: 0x9bd7d2, emissive: 0x5ca8a8, emissiveIntensity: 0.8, transparent: true, opacity: 0.72 });
+      const material = this.art.materials.magic;
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), material);
       body.position.y = 1.25;
       group.add(body);
@@ -345,21 +421,22 @@ export class World3D {
       return group;
     }
     if (object.id === 'guardian') {
-      return this.createHumanoid(0x777381, 1.45);
+      return createHumanoid(this.art, { id: 'guardian', scale: 1.45 });
     }
     const group = new THREE.Group();
     const color = object.id === 'boar' ? 0x70513d : 0x59645f;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.65, 0.65), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+    const material = this.art.createMaterial({ color, roughness: 1 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.65, 0.65), material);
     body.position.y = 0.85;
     body.castShadow = true;
     group.add(body);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.5), new THREE.MeshStandardMaterial({ color }));
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.5), material);
     head.position.set(0.78, 0.95, 0);
     head.castShadow = true;
     group.add(head);
     for (const x of [-0.42, 0.42]) {
       for (const z of [-0.22, 0.22]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.16), new THREE.MeshStandardMaterial({ color }));
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.16), material);
         leg.position.set(x, 0.3, z);
         group.add(leg);
       }
@@ -367,38 +444,18 @@ export class World3D {
     return group;
   }
 
-  createHumanoid(color, scale) {
-    const group = new THREE.Group();
-    const material = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 1.15, 8), material);
-    body.position.y = 1.05;
-    body.castShadow = true;
-    group.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 12, 10), new THREE.MeshStandardMaterial({ color: 0xe0b892, roughness: 0.9 }));
-    head.position.y = 1.88;
-    head.castShadow = true;
-    group.add(head);
-    for (const x of [-0.18, 0.18]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.65, 6), material);
-      leg.position.set(x, 0.35, 0);
-      group.add(leg);
-    }
-    group.scale.setScalar(scale);
-    return group;
-  }
-
   createTree(x, z, scale) {
     const group = new THREE.Group();
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.25, 1.8, 7),
-      new THREE.MeshStandardMaterial({ color: 0x5b4030, roughness: 1 })
+      this.art.materials.trunk
     );
     trunk.position.y = 0.9;
     trunk.castShadow = true;
     group.add(trunk);
     const foliage = new THREE.Mesh(
       new THREE.ConeGeometry(1.05, 2.8, 7),
-      new THREE.MeshStandardMaterial({ color: 0x245c40, roughness: 1 })
+      this.art.materials.leaf
     );
     foliage.position.y = 2.55;
     foliage.castShadow = true;
@@ -420,9 +477,9 @@ export class World3D {
     context.textBaseline = 'middle';
     context.fillStyle = color;
     context.fillText(text, 128, 33, 240);
-    const texture = new THREE.CanvasTexture(canvas);
+    const texture = this.art.trackTexture(new THREE.CanvasTexture(canvas));
     texture.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+    const sprite = new THREE.Sprite(this.art.trackMaterial(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false })));
     sprite.scale.set(3.4, 0.85, 1);
     return sprite;
   }
@@ -430,7 +487,7 @@ export class World3D {
   buildWeapon() {
     const heroClass = CLASSES[this.state.player.classId] ?? CLASSES.guardian;
     this.weapon = new THREE.Group();
-    const material = new THREE.MeshStandardMaterial({ color: heroClass.color, metalness: 0.55, roughness: 0.35 });
+    const material = this.art.createMaterial({ color: heroClass.color, metalness: 0.55, roughness: 0.35 });
     if (this.state.player.classId === 'ranger') {
       const bow = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 6, 18, Math.PI), material);
       bow.rotation.z = Math.PI / 2;
@@ -440,7 +497,7 @@ export class World3D {
       blade.rotation.z = -0.25;
       this.weapon.add(blade);
     }
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe0b892 }));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), this.art.materials.skin);
     hand.position.set(0, -0.28, 0.03);
     this.weapon.add(hand);
     this.weapon.scale.setScalar(0.65);
@@ -563,6 +620,9 @@ export class World3D {
     }
     this.animatedObjects.forEach((object, index) => {
       object.position.y = Math.sin(time / 650 + index) * 0.18;
+    });
+    this.animatedNPCs.forEach((npc) => {
+      animateHumanoid(npc.userData.rig, time);
     });
     this.updateCamera();
     this.camera.position.y = 1.65 + (moving ? Math.sin(this.moveBob) * 0.035 : 0);
