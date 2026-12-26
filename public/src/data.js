@@ -1,7 +1,85 @@
-export const GAME_VERSION = 1;
+export const GAME_VERSION = 2;
 export const TRAVEL_COST = 4;
 export const COMBAT_ENTRY_COST = 5;
 export const INN_COST = 8;
+
+export const CLASSES = {
+  guardian: {
+    name: 'Gardien',
+    icon: '🛡️',
+    color: '#d8b76e',
+    description: 'Un protecteur endurant qui encaisse les coups et contrôle le combat.',
+    maxHealth: 120,
+    maxEnergy: 90,
+    attack: 13,
+    defense: 8,
+    weapon: 'rustyBlade',
+    armor: 'travelCoat',
+    guardFactor: 0.25,
+    criticalChance: 0,
+    potionBonus: 0,
+    passive: 'Garde renforcée : les dégâts bloqués sont réduits de 75 %.',
+    skill: {
+      id: 'bulwark',
+      name: 'Posture de fer',
+      icon: '🛡️',
+      cost: 15,
+      type: 'guard',
+      power: 10,
+      description: 'Récupère 10 PV et prépare une garde renforcée.'
+    }
+  },
+  ranger: {
+    name: 'Rôdeur',
+    icon: '🏹',
+    color: '#78b895',
+    description: 'Un chasseur mobile qui privilégie la précision et les frappes rapides.',
+    maxHealth: 90,
+    maxEnergy: 115,
+    attack: 16,
+    defense: 4,
+    weapon: 'huntersBow',
+    armor: 'travelCoat',
+    guardFactor: 0.5,
+    criticalChance: 0.2,
+    potionBonus: 0,
+    passive: '20 % de chances d’infliger un coup critique double.',
+    skill: {
+      id: 'precision',
+      name: 'Tir précis',
+      icon: '🎯',
+      cost: 12,
+      type: 'damage',
+      power: 12,
+      description: 'Attaque puissante ignorant la moitié de la défense ennemie.'
+    }
+  },
+  mystic: {
+    name: 'Mystique',
+    icon: '🔮',
+    color: '#b99ade',
+    description: 'Un guérisseur fragile mais polyvalent, capable de restaurer ses forces.',
+    maxHealth: 85,
+    maxEnergy: 130,
+    attack: 15,
+    defense: 3,
+    weapon: 'sageStaff',
+    armor: 'travelCoat',
+    guardFactor: 0.5,
+    criticalChance: 0,
+    potionBonus: 20,
+    passive: 'Les potions restaurent 20 PV supplémentaires.',
+    skill: {
+      id: 'mend',
+      name: 'Onde de soin',
+      icon: '✨',
+      cost: 18,
+      type: 'heal',
+      power: 35,
+      description: 'Récupère 35 PV pendant le combat.'
+    }
+  }
+};
 
 export const LOCATIONS = {
   village: {
@@ -113,6 +191,24 @@ export const ITEMS = {
     price: 0,
     sellPrice: 3,
     description: 'Une vieille lame, mais elle a déjà survécu à son propriétaire.'
+  },
+  huntersBow: {
+    name: 'Arc du rôdeur',
+    icon: '🏹',
+    type: 'weapon',
+    attack: 3,
+    price: 0,
+    sellPrice: 12,
+    description: 'Un arc souple issu de la formation des rôdeurs. Attaque +3.'
+  },
+  sageStaff: {
+    name: 'Bâton des brumes',
+    icon: '🪄',
+    type: 'weapon',
+    attack: 2,
+    price: 0,
+    sellPrice: 12,
+    description: 'Un bâton imprégné de magie ancienne. Attaque +2.'
   },
   travelCoat: {
     name: 'Veste de voyage',
@@ -309,3 +405,115 @@ export const RELATIONSHIP_LEVELS = [
   { minimum: 5, name: 'Ami' },
   { minimum: 8, name: 'Compagnon' }
 ];
+
+export const WORLD_MAPS = {
+  village: {
+    cols: 20,
+    rows: 11,
+    ground: '#2c4438',
+    accent: '#d8b76e',
+    spawn: { x: 480, y: 456, direction: 'up' },
+    obstacles: [
+      { x: 1, y: 1, w: 5, h: 2, type: 'house' },
+      { x: 14, y: 1, w: 5, h: 2, type: 'house' },
+      { x: 15, y: 6, w: 4, h: 2, type: 'house' }
+    ],
+    decorations: [
+      { icon: '🌳', x: 0, y: 5 }, { icon: '🌳', x: 8, y: 1 },
+      { icon: '🌳', x: 11, y: 1 }, { icon: '🌳', x: 19, y: 5 },
+      { icon: '🪴', x: 7, y: 6 }, { icon: '🪴', x: 12, y: 6 },
+      { icon: '🔔', x: 10, y: 1 }
+    ],
+    objects: [
+      { kind: 'npc', id: 'maelis', x: 5, y: 4 },
+      { kind: 'npc', id: 'brann', x: 14, y: 4 },
+      { kind: 'npc', id: 'lyra', x: 10, y: 3 },
+      { kind: 'rest', id: 'inn', name: 'Auberge du Cerf', icon: '🛏️', x: 17, y: 8 }
+    ]
+  },
+  forest: {
+    cols: 20,
+    rows: 11,
+    ground: '#173b30',
+    accent: '#78b895',
+    spawn: { x: 480, y: 456, direction: 'up' },
+    obstacles: [
+      { x: 1, y: 1, w: 2, h: 2, type: 'trees' },
+      { x: 16, y: 1, w: 3, h: 2, type: 'trees' },
+      { x: 2, y: 5, w: 2, h: 2, type: 'trees' },
+      { x: 15, y: 6, w: 3, h: 2, type: 'trees' },
+      { x: 8, y: 2, w: 1, h: 1, type: 'trees' },
+      { x: 11, y: 5, w: 1, h: 1, type: 'trees' }
+    ],
+    decorations: [
+      { icon: '🌲', x: 4, y: 2 }, { icon: '🌲', x: 13, y: 2 },
+      { icon: '🍄', x: 6, y: 7 }, { icon: '🍄', x: 13, y: 8 },
+      { icon: '🌿', x: 9, y: 8 }, { icon: '🪨', x: 17, y: 4 }
+    ],
+    objects: [
+      { kind: 'resource', id: 'ancientWood', x: 4, y: 8 },
+      { kind: 'enemy', id: 'wolf', x: 7, y: 3 },
+      { kind: 'enemy', id: 'boar', x: 15, y: 4 }
+    ]
+  },
+  lake: {
+    cols: 20,
+    rows: 11,
+    ground: '#1d4049',
+    accent: '#69a9b7',
+    spawn: { x: 480, y: 456, direction: 'up' },
+    obstacles: [
+      { x: 5, y: 2, w: 10, h: 5, type: 'water' }
+    ],
+    decorations: [
+      { icon: '🌾', x: 4, y: 3 }, { icon: '🌾', x: 15, y: 3 },
+      { icon: '🪷', x: 8, y: 4 }, { icon: '🪷', x: 12, y: 5 },
+      { icon: '🪨', x: 2, y: 7 }, { icon: '🌿', x: 17, y: 7 }
+    ],
+    objects: [
+      { kind: 'resource', id: 'moonHerb', x: 3, y: 4 },
+      { kind: 'enemy', id: 'spirit', x: 16, y: 3 }
+    ]
+  },
+  ruins: {
+    cols: 20,
+    rows: 11,
+    ground: '#37323f',
+    accent: '#b99ade',
+    spawn: { x: 480, y: 456, direction: 'up' },
+    obstacles: [
+      { x: 3, y: 2, w: 1, h: 1, type: 'column' },
+      { x: 7, y: 2, w: 1, h: 1, type: 'column' },
+      { x: 12, y: 2, w: 1, h: 1, type: 'column' },
+      { x: 16, y: 2, w: 1, h: 1, type: 'column' },
+      { x: 5, y: 5, w: 1, h: 1, type: 'column' },
+      { x: 14, y: 5, w: 1, h: 1, type: 'column' }
+    ],
+    decorations: [
+      { icon: '🏛️', x: 10, y: 1 }, { icon: '🕯️', x: 8, y: 4 },
+      { icon: '🕯️', x: 12, y: 4 }, { icon: '📜', x: 2, y: 7 },
+      { icon: '🪨', x: 17, y: 8 }
+    ],
+    objects: [
+      { kind: 'enemy', id: 'guardian', x: 10, y: 3 }
+    ]
+  },
+  home: {
+    cols: 20,
+    rows: 11,
+    ground: '#4a3d2c',
+    accent: '#d8b76e',
+    spawn: { x: 480, y: 456, direction: 'up' },
+    obstacles: [
+      { x: 6, y: 1, w: 8, h: 3, type: 'house' }
+    ],
+    decorations: [
+      { icon: '🌳', x: 1, y: 2 }, { icon: '🌳', x: 18, y: 2 },
+      { icon: '🪴', x: 5, y: 6 }, { icon: '🪴', x: 15, y: 6 },
+      { icon: '🔥', x: 12, y: 6 }
+    ],
+    objects: [
+      { kind: 'rest', id: 'home', name: 'Votre refuge', icon: '🛏️', x: 10, y: 4 }
+    ]
+  }
+};

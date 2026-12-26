@@ -46,14 +46,20 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
   await import('../public/src/main.js');
   assert.match(app.innerHTML, /BRUMEVAL/);
   assert.match(app.innerHTML, /start-form/);
+  assert.match(app.innerHTML, /Gardien/);
+  assert.match(app.innerHTML, /Rôdeur/);
+  assert.match(app.innerHTML, /Mystique/);
 
   appListeners.submit({
-    target: { id: 'start-form', elements: { name: { value: 'Aelin' } } },
+    target: { id: 'start-form', elements: { name: { value: 'Aelin' }, classId: { value: 'ranger' } } },
     preventDefault() {}
   });
   assert.match(app.innerHTML, /Aelin/);
   assert.match(app.innerHTML, /Brumeval/);
+  assert.match(app.innerHTML, /world-canvas/);
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.name, 'Aelin');
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.classId, 'ranger');
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).version, 2);
 
   function click(action, id) {
     const button = { dataset: { action, id }, disabled: false };
@@ -85,7 +91,13 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
   click('travel', 'forest');
   click('start-combat', 'wolf');
   assert.match(app.innerHTML, /Combat au tour par tour/);
+  assert.match(app.innerHTML, /Tir précis/);
   click('combat', 'guard');
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).combat.round, 2);
+  const energyBeforeSkill = JSON.parse(storage.get('brumeval.save.v1')).player.energy;
+  click('combat', 'skill');
+  const afterSkill = JSON.parse(storage.get('brumeval.save.v1'));
+  assert.equal(afterSkill.combat.round, 3);
+  assert.equal(afterSkill.player.energy, energyBeforeSkill - 12);
   assert.equal(typeof documentListeners.keydown, 'function');
 });
