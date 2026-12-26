@@ -15,6 +15,8 @@ import {
   TRAVEL_COST,
   WORLD_MAPS
 } from './data.js';
+import { getSpawn3d, MAP_TILE_PIXELS } from './worldMath.js';
+import { createCaveSeed, getWorldMap } from './worldGeneration.js';
 
 export class GameError extends Error {
   constructor(message) {
@@ -119,7 +121,7 @@ export function getRelationship(state, npcId) {
   };
 }
 
-export function createGame(playerName, classId = 'guardian') {
+export function createGame(playerName, classId = 'guardian', random = Math.random) {
   const name = playerName.trim();
   if (name.length < 2 || name.length > 20) {
     fail('Le nom du héros doit contenir entre 2 et 20 caractères.');
@@ -149,6 +151,8 @@ export function createGame(playerName, classId = 'guardian') {
       defense: heroClass.defense,
       position: 'village',
       avatar: { ...WORLD_MAPS.village.spawn },
+      avatar3d: getSpawn3d(WORLD_MAPS.village),
+      viewMode: '3d',
       inventory: { potion: 2 },
       equipment: { weapon: heroClass.weapon, armor: heroClass.armor },
       trackedQuest: null
@@ -159,6 +163,7 @@ export function createGame(playerName, classId = 'guardian') {
     combat: null,
     stats: { monstersDefeated: 0, itemsGathered: 0, questsCompleted: 0 },
     flags: { dawnRestored: false },
+    world: { tutorialSeed: Math.floor(random() * 1000000000), worldVersion: 2 },
     log: []
   };
   addLog(state, `Bienvenue à Brumeval, ${name}, ${heroClass.name} du val.`);
@@ -167,16 +172,52 @@ export function createGame(playerName, classId = 'guardian') {
 }
 
 export function migrateGame(saved) {
-  if (!saved?.player || ![1, GAME_VERSION].includes(saved.version)) {
+  if (!saved?.player || !Number.isInteger(saved.version) || saved.version < 1 || saved.version > GAME_VERSION) {
     return null;
   }
   const next = copyState(saved);
+  const previousVersion = next.version;
   next.version = GAME_VERSION;
+  next.world = {
+    tutorialSeed: createCaveSeed(`${next.player.name}:tutorial`),
+    ...next.world,
+    worldVersion: 2
+  };
+  delete next.world.caveSeed;
   if (!CLASSES[next.player.classId]) {
     next.player.classId = 'guardian';
   }
-  const map = WORLD_MAPS[next.player.position] ?? WORLD_MAPS.village;
-  next.player.avatar = { ...map.spawn, ...next.player.avatar };
+  let resetPosition = next.player.position === 'cave' || (previousVersion < 5
+    && ['village', 'maelisInterior', 'brannInterior', 'innInterior'].includes(next.player.position));
+  if (resetPosition) {
+    next.player.position = 'village';
+  }
+  let map = LOCATIONS[next.player.position] ? getWorldMap(next, next.player.position) : null;
+  if (!map) {
+    next.player.position = 'village';
+    map = getWorldMap(next, 'village');
+    resetPosition = true;
+  }
+  const shiftTutorialAvatar = previousVersion >= 5 && previousVersion < 7
+    && next.player.position === 'village' && !resetPosition && next.player.avatar;
+  if (shiftTutorialAvatar) {
+    next.player.avatar = {
+      ...next.player.avatar,
+      x: next.player.avatar.x + map.coreOffset.x * MAP_TILE_PIXELS,
+      y: next.player.avatar.y + map.coreOffset.y * MAP_TILE_PIXELS
+    };
+  }
+  if (resetPosition) {
+    next.combat = null;
+    next.player.avatar = { ...map.spawn };
+    next.player.avatar3d = getSpawn3d(map);
+  } else {
+    next.player.avatar = { ...map.spawn, ...next.player.avatar };
+    next.player.avatar3d = { ...getSpawn3d(map), ...next.player.avatar3d };
+  }
+  if (!['2d', '3d'].includes(next.player.viewMode)) {
+    next.player.viewMode = '3d';
+  }
   return next;
 }
 
@@ -210,6 +251,15 @@ function assertNoCombat(state) {
   }
 }
 
+export function setViewMode(state, mode) {
+  if (!['2d', '3d'].includes(mode)) {
+    fail('Ce mode de vue n’existe pas.');
+  }
+  const next = copyState(state);
+  next.player.viewMode = mode;
+  return next;
+}
+
 export function travelTo(state, locationId) {
   const next = copyState(state);
   assertNoCombat(next);
@@ -217,8 +267,14 @@ export function travelTo(state, locationId) {
   if (!location) {
     fail('Cette destination n’existe pas.');
   }
+  if (LOCATIONS[next.player.position]?.hidden) {
+    fail('Utilisez la porte de sortie avant de voyager.');
+  }
   if (location.requiresHousing && !next.housing.owned) {
     fail('Vous devez d’abord acheter une cabane auprès de Brann.');
+  }
+  if (location.hidden) {
+    fail('Ce lieu est un intérieur : franchissez sa porte pour y entrer.');
   }
   if (next.player.position === locationId) {
     fail('Vous vous trouvez déjà dans ce lieu.');
@@ -228,8 +284,33 @@ export function travelTo(state, locationId) {
   }
   next.player.energy -= TRAVEL_COST;
   next.player.position = locationId;
-  next.player.avatar = { ...WORLD_MAPS[locationId].spawn };
+  const map = getWorldMap(next, locationId);
+  next.player.avatar = { ...map.spawn };
+  next.player.avatar3d = getSpawn3d(map);
   addLog(next, `Voyage vers ${location.name} (−${TRAVEL_COST} énergie).`);
+  return next;
+}
+
+export function enterDoor(state, doorId) {
+  const next = copyState(state);
+  assertNoCombat(next);
+  const map = getWorldMap(next, next.player.position);
+  const door = map?.objects.find((object) => object.kind === 'door' && object.id === doorId);
+  if (!door) {
+    fail('Cette porte ne se trouve pas ici.');
+  }
+  const location = LOCATIONS[door.target];
+  const targetMap = getWorldMap(next, door.target);
+  if (!location || !targetMap) {
+    fail('Cette porte ne mène nulle part.');
+  }
+  if (location.requiresHousing && !next.housing.owned) {
+    fail('Vous devez d’abord acheter cette maison.');
+  }
+  next.player.position = door.target;
+  next.player.avatar = { ...(door.targetSpawn ?? targetMap.spawn) };
+  next.player.avatar3d = { ...(door.targetSpawn3d ?? getSpawn3d(targetMap)) };
+  addLog(next, `${door.exit ? 'Sortie' : 'Entrée'} : ${location.name}.`);
   return next;
 }
 
@@ -437,7 +518,9 @@ function handleDefeat(state) {
   const lostGold = Math.min(10, state.player.gold);
   state.player.gold -= lostGold;
   state.player.position = 'village';
-  state.player.avatar = { ...WORLD_MAPS.village.spawn };
+  const village = getWorldMap(state, 'village');
+  state.player.avatar = { ...village.spawn };
+  state.player.avatar3d = getSpawn3d(village);
   state.player.health = Math.round(state.player.maxHealth * 0.6);
   state.player.energy = Math.round(state.player.maxEnergy * 0.5);
   state.combat = null;
@@ -563,9 +646,10 @@ export function combatAction(state, action, random = Math.random) {
 export function rest(state) {
   const next = copyState(state);
   assertNoCombat(next);
-  const atHome = next.player.position === 'home' && next.housing.owned;
-  if (!atHome && next.player.position !== 'village') {
-    fail('Vous pouvez vous reposer à Brumeval ou dans votre refuge.');
+  const atHome = ['home', 'homeInterior'].includes(next.player.position) && next.housing.owned;
+  const atInn = ['village', 'innInterior'].includes(next.player.position);
+  if (!atHome && !atInn) {
+    fail('Vous pouvez vous reposer à l’auberge ou dans votre refuge.');
   }
   if (!atHome) {
     if (next.player.gold < INN_COST) {
@@ -656,7 +740,7 @@ export function useItem(state, itemId) {
 export function buyHousing(state, upgradeId) {
   const next = copyState(state);
   assertNoCombat(next);
-  if (!['village', 'home'].includes(next.player.position)) {
+  if (!['village', 'home', 'homeInterior'].includes(next.player.position)) {
     fail('Parlez à Brann au village ou rendez-vous dans votre refuge.');
   }
   const upgrade = HOUSING_UPGRADES[upgradeId];

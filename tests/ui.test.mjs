@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { GAME_VERSION } from '../public/src/data.js';
 
 test('le formulaire et les clics permettent de jouer une quête complète', async () => {
   const storage = new Map();
@@ -56,15 +57,25 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
   });
   assert.match(app.innerHTML, /Aelin/);
   assert.match(app.innerHTML, /Brumeval/);
-  assert.match(app.innerHTML, /world-canvas/);
+  assert.match(app.innerHTML, /world-3d/);
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.name, 'Aelin');
   assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.classId, 'ranger');
-  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).version, 2);
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).version, GAME_VERSION);
 
   function click(action, id) {
     const button = { dataset: { action, id }, disabled: false };
     appListeners.click({ target: { closest: () => button } });
   }
+
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.position, 'village');
+  assert.match(app.innerHTML, /Graine de la zone/);
+  assert.match(app.innerHTML, /Sans chargement/);
+  assert.doesNotMatch(app.innerHTML, /data-action="enter-door" data-id="maelisDoor"/);
+  assert.doesNotMatch(app.innerHTML, /data-action="travel" data-id="maelisInterior"/);
+
+  click('set-view', '2d');
+  assert.match(app.innerHTML, /world-canvas/);
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.viewMode, '2d');
 
   click('talk', 'maelis');
   assert.match(app.innerHTML, /Remèdes de Maelis/);
@@ -88,7 +99,10 @@ test('le formulaire et les clics permettent de jouer une quête complète', asyn
     assert.ok(app.innerHTML.length > 1000);
   }
 
+  assert.doesNotMatch(app.innerHTML, /data-action="travel" data-id="cave"/);
   click('travel', 'forest');
+  assert.doesNotMatch(app.innerHTML, /caveEntrance/);
+  assert.doesNotMatch(app.innerHTML, /Grotte des Échos/);
   click('start-combat', 'wolf');
   assert.match(app.innerHTML, /Combat au tour par tour/);
   assert.match(app.innerHTML, /Tir précis/);

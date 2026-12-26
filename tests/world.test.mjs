@@ -12,10 +12,12 @@ import {
 
 test('chaque lieu possède une carte 2D avec un point de départ libre', () => {
   for (const [locationId, map] of Object.entries(WORLD_MAPS)) {
-    assert.equal(map.cols, 20);
-    assert.equal(map.rows, 11);
+    assert.ok(map.cols > 0, locationId);
+    assert.ok(map.rows > 0, locationId);
     assert.equal(isPositionBlocked(map, map.spawn.x, map.spawn.y), false, locationId);
-    assert.ok(map.objects.length > 0, locationId);
+    if (!map.procedural) {
+      assert.ok(map.objects.length > 0, locationId);
+    }
   }
 });
 
@@ -33,7 +35,17 @@ test('les limites et les obstacles bloquent le héros', () => {
   const outside = moveAvatar(map, { ...map.spawn }, 10000, 0);
   assert.equal(outside.x, map.spawn.x);
 
-  const nearHouse = { x: 168, y: 170, direction: 'down' };
+  const structure = map.structures[0];
+  const wall = map.obstacles.find((obstacle) => (
+    obstacle.type === 'houseWall'
+    && obstacle.x === structure.x
+    && obstacle.y === structure.y + structure.h - 1
+  ));
+  const nearHouse = {
+    x: (wall.x + 1.5) * 48,
+    y: (wall.y + 1.5) * 48,
+    direction: 'down'
+  };
   assert.equal(isPositionBlocked(map, nearHouse.x, nearHouse.y), false);
   const blocked = moveAvatar(map, nearHouse, 0, -32);
   assert.equal(blocked.x, nearHouse.x);
@@ -54,7 +66,9 @@ test('les interactions 2D détectent le PNJ le plus proche', () => {
 
 test('les objets de la carte correspondent aux systèmes de jeu existants', () => {
   const state = createGame('Aelin');
-  assert.equal(getMapObjects(state).length, 4);
+  assert.deepEqual(getMapObjects(state).map((object) => object.id), [
+    'maelis', 'brann', 'lyra', 'inn', 'tutorialCrystal', 'tutorialLurker'
+  ]);
   state.player.position = 'forest';
   assert.deepEqual(getMapObjects(state).map((object) => object.id), ['ancientWood', 'wolf', 'boar']);
   state.player.position = 'lake';

@@ -1,4 +1,6 @@
-import { CLASSES, ENEMIES, NPCS, RESOURCES, WORLD_MAPS } from './data.js';
+import { CLASSES, ENEMIES, NPCS, RESOURCES } from './data.js';
+import { getWorldMap } from './worldGeneration.js';
+import { getNearbyObstacles, getVisibleChunkContents } from './worldChunks.js';
 
 export const TILE_SIZE = 48;
 
@@ -36,7 +38,7 @@ const DIRECTION_VECTORS = {
 };
 
 export function getMapObjects(state) {
-  const map = WORLD_MAPS[state.player.position];
+  const map = getWorldMap(state, state.player.position);
   if (!map) {
     return [];
   }
@@ -53,6 +55,9 @@ export function getMapObjects(state) {
       const resource = RESOURCES[object.id];
       return { ...object, name: resource.name, icon: resource.icon, label: `Récolter · ${resource.name}` };
     }
+    if (object.kind === 'door') {
+      return { ...object, label: `${object.exit ? 'Sortir' : 'Entrer'} · ${object.name}` };
+    }
     return { ...object, label: `Se reposer · ${object.name}` };
   });
 }
@@ -68,7 +73,7 @@ export function isPositionBlocked(map, x, y, radius = 14) {
   if (x < radius || y < radius || x > map.cols * TILE_SIZE - radius || y > map.rows * TILE_SIZE - radius) {
     return true;
   }
-  return map.obstacles.some((obstacle) => {
+  return getNearbyObstacles(map, Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE)).some((obstacle) => {
     const left = obstacle.x * TILE_SIZE - radius;
     const right = (obstacle.x + obstacle.w) * TILE_SIZE + radius;
     const top = obstacle.y * TILE_SIZE - radius;
@@ -124,7 +129,11 @@ export class WorldView {
     this.context = canvas.getContext('2d');
     this.state = state;
     this.callbacks = callbacks;
-    this.map = WORLD_MAPS[state.player.position];
+    this.map = getWorldMap(state, state.player.position);
+    this.viewWidth = this.map.layout === 'tutorial-1km2' ? 960 : this.map.cols * TILE_SIZE;
+    this.viewHeight = this.map.layout === 'tutorial-1km2' ? 528 : this.map.rows * TILE_SIZE;
+    this.canvas.width = this.viewWidth;
+    this.canvas.height = this.viewHeight;
     this.keys = new Set();
     this.frame = null;
     this.lastTime = 0;
@@ -266,32 +275,65 @@ export class WorldView {
 
   draw(time) {
     const context = this.context;
-    const width = this.map.cols * TILE_SIZE;
-    const height = this.map.rows * TILE_SIZE;
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    const worldWidth = this.map.cols * TILE_SIZE;
+    const worldHeight = this.map.rows * TILE_SIZE;
+    const avatar = this.state.player.avatar;
+    const cameraX = Math.max(0, Math.min(worldWidth - width, avatar.x - width / 2));
+    const cameraY = Math.max(0, Math.min(worldHeight - height, avatar.y - height / 2));
+    this.viewBounds = {
+      left: cameraX,
+      right: cameraX + width,
+      top: cameraY,
+      bottom: cameraY + height
+    };
     context.clearRect(0, 0, width, height);
     context.fillStyle = this.map.ground;
     context.fillRect(0, 0, width, height);
+    context.save();
+    context.translate(-cameraX, -cameraY);
 
     context.strokeStyle = 'rgba(255,255,255,0.025)';
     context.lineWidth = 1;
-    for (let column = 0; column <= this.map.cols; column += 1) {
+    const firstColumn = Math.max(0, Math.floor(cameraX / TILE_SIZE));
+    const lastColumn = Math.min(this.map.cols, Math.ceil((cameraX + width) / TILE_SIZE));
+    for (let column = firstColumn; column <= lastColumn; column += 1) {
       context.beginPath();
-      context.moveTo(column * TILE_SIZE, 0);
-      context.lineTo(column * TILE_SIZE, height);
+      context.moveTo(column * TILE_SIZE, cameraY);
+      context.lineTo(column * TILE_SIZE, cameraY + height);
       context.stroke();
     }
-    for (let row = 0; row <= this.map.rows; row += 1) {
+    const firstRow = Math.max(0, Math.floor(cameraY / TILE_SIZE));
+    const lastRow = Math.min(this.map.rows, Math.ceil((cameraY + height) / TILE_SIZE));
+    for (let row = firstRow; row <= lastRow; row += 1) {
       context.beginPath();
-      context.moveTo(0, row * TILE_SIZE);
-      context.lineTo(width, row * TILE_SIZE);
+      context.moveTo(cameraX, row * TILE_SIZE);
+      context.lineTo(cameraX + width, row * TILE_SIZE);
       context.stroke();
     }
 
-    const nearby = this.state.combat ? null : getNearbyObject(this.state, this.state.player.avatar);
+    const chunks = getVisibleChunkContents(
+      this.map,
+      Math.floor(avatar.x / TILE_SIZE),
+      Math.floor(avatar.y / TILE_SIZE),
+      2
+    );
+    chunks.forEach((chunk) => chunk.groundPatches.forEach((patch) => this.drawGroundPatch(patch)));
+    (this.map.groundPatches ?? []).forEach((patch) => this.drawGroundPatch(patch));
+    chunks.forEach((chunk) => chunk.structures.forEach((structure) => this.drawStructure(structure)));
+    (this.map.structures ?? []).forEach((structure) => this.drawStructure(structure));
+    const nearby = this.state.combat ? null : getNearbyObject(this.state, avatar);
     this.map.obstacles.forEach((obstacle) => this.drawObstacle(obstacle, time));
+    chunks.forEach((chunk) => chunk.obstacles.forEach((obstacle) => this.drawObstacle(obstacle, time)));
+    (this.map.props ?? []).forEach((prop) => this.drawProp(prop));
+    chunks.forEach((chunk) => chunk.props.forEach((prop) => this.drawProp(prop)));
     this.map.decorations.forEach((decoration) => {
       this.drawEmoji(decoration.icon, decoration.x * TILE_SIZE + TILE_SIZE / 2, decoration.y * TILE_SIZE + TILE_SIZE / 2, 25);
     });
+    chunks.forEach((chunk) => chunk.decorations.forEach((decoration) => {
+      this.drawEmoji(decoration.icon, decoration.x * TILE_SIZE + TILE_SIZE / 2, decoration.y * TILE_SIZE + TILE_SIZE / 2, 25);
+    }));
     this.drawHousingDetails();
 
     const drawables = getMapObjects(this.state).map((object) => ({
@@ -299,7 +341,7 @@ export class WorldView {
       y: object.y * TILE_SIZE + TILE_SIZE / 2,
       object
     }));
-    drawables.push({ type: 'player', y: this.state.player.avatar.y });
+    drawables.push({ type: 'player', y: avatar.y });
     drawables.sort((a, b) => a.y - b.y);
     drawables.forEach((drawable) => {
       if (drawable.type === 'player') {
@@ -308,6 +350,77 @@ export class WorldView {
         this.drawObject(drawable.object, nearby);
       }
     });
+    context.restore();
+  }
+
+  drawGroundPatch(patch) {
+    const context = this.context;
+    const x = patch.x * TILE_SIZE;
+    const y = patch.y * TILE_SIZE;
+    const width = patch.w * TILE_SIZE;
+    const height = patch.h * TILE_SIZE;
+    context.fillStyle = patch.color ?? '#8b8173';
+    context.fillRect(x, y, width, height);
+    if (patch.texture === 'pavers') {
+      const bounds = this.viewBounds ?? { left: x, right: x + width, top: y, bottom: y + height };
+      const left = Math.max(x, bounds.left);
+      const right = Math.min(x + width, bounds.right);
+      const top = Math.max(y, bounds.top);
+      const bottom = Math.min(y + height, bounds.bottom);
+      if (left >= right || top >= bottom) {
+        return;
+      }
+      context.strokeStyle = 'rgba(45,40,35,0.28)';
+      context.lineWidth = 1;
+      const firstLineX = x + 24 + Math.max(0, Math.ceil((left - x - 24) / 24)) * 24;
+      for (let lineX = firstLineX; lineX < right; lineX += 24) {
+        context.beginPath();
+        context.moveTo(lineX, top);
+        context.lineTo(lineX, bottom);
+        context.stroke();
+      }
+      const firstLineY = y + 24 + Math.max(0, Math.ceil((top - y - 24) / 24)) * 24;
+      for (let lineY = firstLineY; lineY < bottom; lineY += 24) {
+        context.beginPath();
+        context.moveTo(left, lineY);
+        context.lineTo(right, lineY);
+        context.stroke();
+      }
+    }
+  }
+
+  drawStructure(structure) {
+    if (structure.type !== 'house') {
+      return;
+    }
+    const context = this.context;
+    const x = structure.x * TILE_SIZE;
+    const y = structure.y * TILE_SIZE;
+    const width = structure.w * TILE_SIZE;
+    const height = structure.h * TILE_SIZE;
+    context.fillStyle = '#6a4f35';
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = 'rgba(43,28,18,0.35)';
+    context.lineWidth = 2;
+    for (let lineY = y + 12; lineY < y + height; lineY += 12) {
+      context.beginPath();
+      context.moveTo(x, lineY);
+      context.lineTo(x + width, lineY);
+      context.stroke();
+    }
+  }
+
+  drawProp(prop) {
+    const icons = {
+      well: '⛲',
+      stall: '⚖️',
+      lantern: '🏮',
+      fence: '🚧',
+      banner: '🚩',
+      crate: '📦',
+      barrel: '🛢️'
+    };
+    this.drawEmoji(icons[prop.type] ?? prop.icon, (prop.x + 0.5) * TILE_SIZE, (prop.y + 0.5) * TILE_SIZE, prop.type === 'stall' ? 40 : 30);
   }
 
   drawObstacle(obstacle, time) {
@@ -338,6 +451,58 @@ export class WorldView {
           this.drawEmoji('🌲', treeX, treeY, 38);
         }
       }
+      return;
+    }
+    if (obstacle.type === 'wall') {
+      context.fillStyle = '#4b382b';
+      context.fillRect(x, y, width, height);
+      context.fillStyle = '#b7a47d';
+      context.fillRect(x + 4, y + 4, Math.max(0, width - 8), Math.max(0, height - 8));
+      context.fillStyle = '#6b4a32';
+      context.fillRect(x, y + height - 7, width, 7);
+      return;
+    }
+    if (obstacle.type === 'caveWall') {
+      context.fillStyle = '#24232a';
+      context.fillRect(x, y, width, height);
+      context.strokeStyle = '#4a4654';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(x, y + height);
+      for (let point = 0; point <= obstacle.w * 2; point += 1) {
+        const offset = (point + obstacle.x + obstacle.y) % 2 ? 7 : 15;
+        context.lineTo(x + point * 24, y + offset);
+      }
+      context.lineTo(x + width, y + height);
+      context.stroke();
+      return;
+    }
+    if (obstacle.type === 'rock') {
+      context.fillStyle = 'rgba(0,0,0,0.25)';
+      context.fillRect(x + 5, y + 8, width - 10, height - 8);
+      this.drawEmoji('🪨', x + width / 2, y + height / 2, 36);
+      return;
+    }
+    if (obstacle.type === 'houseWall') {
+      context.fillStyle = '#3a2b22';
+      context.fillRect(x, y, width, height);
+      context.fillStyle = '#b7a47d';
+      context.fillRect(x + 3, y + 3, Math.max(0, width - 6), Math.max(0, height - 6));
+      context.fillStyle = '#6b4a32';
+      if (width >= height) {
+        context.fillRect(x, y + height - 7, width, 7);
+      } else {
+        context.fillRect(x + width - 7, y, 7, height);
+      }
+      return;
+    }
+    if (obstacle.type === 'furniture') {
+      const icons = { shelf: '📚', table: '🍽️', fireplace: '🔥', counter: '🍲', bed: '🛏️' };
+      context.fillStyle = 'rgba(0,0,0,0.3)';
+      context.fillRect(x + 5, y + 7, width, height);
+      context.fillStyle = obstacle.variant === 'fireplace' ? '#716a68' : '#6a4a32';
+      context.fillRect(x + 3, y + 3, width - 6, height - 6);
+      this.drawEmoji(icons[obstacle.variant] ?? '🪵', x + width / 2, y + height / 2, 28);
       return;
     }
     if (obstacle.type === 'house') {
