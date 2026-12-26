@@ -15,6 +15,7 @@ import {
 } from './data.js';
 import {
   acceptQuest,
+  applyClassToSave,
   buyHousing,
   buyItem,
   combatAction,
@@ -48,6 +49,7 @@ let activeTab = 'quests';
 let selectedNpcId = null;
 let worldView = null;
 let lastMoveSave = 0;
+let pendingMigration = null;
 let state = loadGame();
 
 function escapeHtml(value) {
@@ -63,6 +65,10 @@ function escapeHtml(value) {
 function loadGame() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved?.version === 1 && saved.player?.name && saved.quests && saved.relationships) {
+      pendingMigration = migrateGame(saved);
+      return null;
+    }
     const migrated = migrateGame(saved);
     if (migrated?.player?.name && migrated.quests && migrated.relationships) {
       return migrated;
@@ -99,6 +105,20 @@ function renderMeter(value, maximum, className, label) {
   return `<div class="meter ${className}" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="${maximum}" aria-valuenow="${value}"><span style="width:${percent(value, maximum)}%"></span></div>`;
 }
 
+function renderClassCards(selectedClassId) {
+  return Object.entries(CLASSES).map(([classId, heroClass]) => `
+    <label class="class-card" style="--class-color:${heroClass.color}">
+      <input type="radio" name="classId" value="${classId}" ${classId === selectedClassId ? 'checked' : ''}>
+      <span class="class-card-check" aria-hidden="true">✓</span>
+      <span class="class-card-icon" aria-hidden="true">${heroClass.icon}</span>
+      <strong>${heroClass.name}</strong>
+      <small>${heroClass.description}</small>
+      <span class="class-stats">♥ ${heroClass.maxHealth} · ⚡ ${heroClass.maxEnergy} · ⚔ ${heroClass.attack} · ◆ ${heroClass.defense}</span>
+      <span class="class-passive">${heroClass.passive}</span>
+      <span class="class-skill">${heroClass.skill.icon} ${heroClass.skill.name} · ⚡ ${heroClass.skill.cost}</span>
+    </label>`).join('');
+}
+
 function renderStart() {
   app.innerHTML = `
     <main class="start-screen">
@@ -116,17 +136,7 @@ function renderStart() {
           <fieldset class="class-picker">
             <legend>Choisissez votre classe</legend>
             <div class="class-grid">
-              ${Object.entries(CLASSES).map(([classId, heroClass]) => `
-                <label class="class-card" style="--class-color:${heroClass.color}">
-                  <input type="radio" name="classId" value="${classId}" ${classId === 'guardian' ? 'checked' : ''}>
-                  <span class="class-card-check" aria-hidden="true">✓</span>
-                  <span class="class-card-icon" aria-hidden="true">${heroClass.icon}</span>
-                  <strong>${heroClass.name}</strong>
-                  <small>${heroClass.description}</small>
-                  <span class="class-stats">♥ ${heroClass.maxHealth} · ⚡ ${heroClass.maxEnergy} · ⚔ ${heroClass.attack} · ◆ ${heroClass.defense}</span>
-                  <span class="class-passive">${heroClass.passive}</span>
-                  <span class="class-skill">${heroClass.skill.icon} ${heroClass.skill.name} · ⚡ ${heroClass.skill.cost}</span>
-                </label>`).join('')}
+              ${renderClassCards('guardian')}
             </div>
           </fieldset>
           <button class="button button-primary button-large button-full" type="submit">Commencer l’aventure <span aria-hidden="true">→</span></button>
@@ -143,6 +153,34 @@ function renderStart() {
         <div class="lore-card"><span>🌲</span><div><strong>Brumebois</strong><small>Des sentiers disparus sous la brume</small></div></div>
         <div class="lore-card"><span>💧</span><div><strong>Lac Mirassin</strong><small>Des simples rares et des esprits veilleurs</small></div></div>
         <div class="lore-card"><span>🏛️</span><div><strong>Ruines d’Aeldor</strong><small>Le secret de la cloche silencieuse</small></div></div>
+      </section>
+    </main>`;
+}
+
+function renderMigration() {
+  const player = pendingMigration.player;
+  return app.innerHTML = `
+    <main class="start-screen migration-screen">
+      <section class="start-hero">
+        <div class="start-sigil" aria-hidden="true"><span>ᛒ</span></div>
+        <p class="eyebrow">MISE À JOUR · SAUVEGARDE PRÉSERVÉE</p>
+        <h1>BON RETOUR</h1>
+        <p class="start-subtitle">${escapeHtml(player.name)} · Niveau ${player.level}</p>
+        <p class="start-intro">Votre aventure est toujours là. Choisissez simplement la classe de votre héros pour activer ses nouvelles capacités et la vue 2D.</p>
+        <div class="migration-progress" aria-label="Progression conservée">
+          <span><strong>${player.xp}</strong> XP conservés</span>
+          <span><strong>${pendingMigration.stats.questsCompleted}</strong> quêtes terminées</span>
+          <span><strong>${player.gold}</strong> pièces</span>
+          <span><strong>${pendingMigration.housing.owned ? 'Oui' : 'Non'}</strong> maison acquise</span>
+        </div>
+        <form id="migration-form" class="start-form">
+          <fieldset class="class-picker">
+            <legend>Choisissez la classe de ${escapeHtml(player.name)}</legend>
+            <div class="class-grid">${renderClassCards(player.classId ?? 'guardian')}</div>
+          </fieldset>
+          <button class="button button-primary button-large button-full" type="submit">Continuer mon aventure <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="start-save-note">✓ Niveau, quêtes, inventaire, équipement, relations et habitat sont conservés. Aucune réinitialisation.</p>
       </section>
     </main>`;
 }
@@ -469,6 +507,8 @@ function render() {
       });
       worldView.start();
     }
+  } else if (pendingMigration) {
+    renderMigration();
   } else {
     renderStart();
   }
@@ -536,6 +576,21 @@ function update(mutator, afterUpdate) {
 }
 
 app.addEventListener('submit', (event) => {
+  if (event.target.id === 'migration-form') {
+    event.preventDefault();
+    const classId = event.target.elements.classId?.value ?? 'guardian';
+    try {
+      state = applyClassToSave(pendingMigration, classId);
+      pendingMigration = null;
+      activeTab = 'quests';
+      selectedNpcId = null;
+      saveGame();
+      render();
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
   if (event.target.id !== 'start-form') {
     return;
   }

@@ -180,6 +180,30 @@ export function migrateGame(saved) {
   return next;
 }
 
+export function applyClassToSave(state, classId) {
+  const heroClass = CLASSES[classId];
+  if (!heroClass) {
+    fail('Cette classe de héros n’existe pas.');
+  }
+  const next = copyState(state);
+  const player = next.player;
+  const healthRatio = player.maxHealth > 0 ? Math.max(0, Math.min(1, player.health / player.maxHealth)) : 1;
+  const energyRatio = player.maxEnergy > 0 ? Math.max(0, Math.min(1, player.energy / player.maxEnergy)) : 1;
+  const level = Math.max(1, player.level);
+  const upgrades = next.housing?.upgrades ?? [];
+
+  player.classId = classId;
+  player.maxHealth = heroClass.maxHealth + (level - 1) * 15 + (upgrades.includes('commonRoom') ? 15 : 0);
+  player.maxEnergy = heroClass.maxEnergy + (level - 1) * 5 + (upgrades.includes('cabin') ? 10 : 0);
+  player.attack = heroClass.attack + (level - 1) * 3 + (upgrades.includes('workshop') ? 3 : 0);
+  player.defense = heroClass.defense + (level - 1) * 2;
+  player.health = Math.max(1, Math.round(player.maxHealth * healthRatio));
+  player.energy = Math.round(player.maxEnergy * energyRatio);
+  next.version = GAME_VERSION;
+  addLog(next, `Mise à jour : classe ${heroClass.name} choisie. Votre progression est conservée.`);
+  return next;
+}
+
 function assertNoCombat(state) {
   if (state.combat) {
     fail('Terminez d’abord le combat en cours.');

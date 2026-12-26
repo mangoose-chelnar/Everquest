@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASSES, GAME_VERSION, WORLD_MAPS } from '../public/src/data.js';
-import { combatAction, createGame, migrateGame, startCombat, travelTo } from '../public/src/game.js';
+import { applyClassToSave, combatAction, createGame, migrateGame, startCombat, travelTo } from '../public/src/game.js';
 
 const highRoll = () => 0.99;
 const lowRoll = () => 0;
@@ -82,4 +82,51 @@ test('les sauvegardes version 1 sont migrées sans perdre la progression', () =>
   assert.equal(migrated.player.health, 77);
   assert.deepEqual(migrated.player.avatar, WORLD_MAPS.village.spawn);
   assert.equal(migrateGame({ version: 99, player: {} }), null);
+});
+
+test('le choix de classe lors de la migration conserve toute la progression', () => {
+  const oldSave = createGame('Ancien', 'guardian');
+  oldSave.version = 1;
+  Object.assign(oldSave.player, {
+    level: 3,
+    xp: 17,
+    gold: 123,
+    maxHealth: 200,
+    health: 100,
+    maxEnergy: 100,
+    energy: 50,
+    position: 'forest',
+    avatar: { x: 100, y: 120, direction: 'left' },
+    equipment: { weapon: 'mistBlade', armor: 'leatherArmor' },
+    inventory: { potion: 4, ancientWood: 2 }
+  });
+  oldSave.quests.herbs.status = 'completed';
+  oldSave.relationships.maelis.points = 5;
+  oldSave.housing = { owned: true, upgrades: ['cabin', 'workshop', 'commonRoom'] };
+  oldSave.stats.questsCompleted = 1;
+  delete oldSave.player.classId;
+
+  const migrated = migrateGame(oldSave);
+  const updated = applyClassToSave(migrated, 'ranger');
+  assert.equal(updated.player.classId, 'ranger');
+  assert.equal(updated.player.level, 3);
+  assert.equal(updated.player.xp, 17);
+  assert.equal(updated.player.gold, 123);
+  assert.equal(updated.quests.herbs.status, 'completed');
+  assert.equal(updated.relationships.maelis.points, 5);
+  assert.deepEqual(updated.housing, oldSave.housing);
+  assert.deepEqual(updated.player.inventory, oldSave.player.inventory);
+  assert.deepEqual(updated.player.equipment, oldSave.player.equipment);
+  assert.equal(updated.player.position, 'forest');
+  assert.deepEqual(updated.player.avatar, oldSave.player.avatar);
+  assert.equal(updated.player.maxHealth, 135);
+  assert.equal(updated.player.maxEnergy, 135);
+  assert.equal(updated.player.attack, 25);
+  assert.equal(updated.player.defense, 8);
+  assert.equal(updated.player.health, 68);
+  assert.equal(updated.player.energy, 68);
+  assert.equal(migrated.player.classId, 'guardian');
+  assert.equal(migrated.player.health, 100);
+  assert.match(updated.log.at(-1).text, /progression est conservée/);
+  assert.throws(() => applyClassToSave(migrated, 'inconnue'), /classe/);
 });

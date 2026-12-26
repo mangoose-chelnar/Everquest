@@ -21,7 +21,7 @@ Ouvrir [http://127.0.0.1:5173](http://127.0.0.1:5173). Le serveur de développem
 - Trois quêtes, dont une quête principale qui restaure la cloche d’aube.
 - Relations persistantes avec trois habitants, inventaire, équipement, boutique et progression par niveaux.
 - Maison achetable et quatre améliorations aux effets durables.
-- Sauvegarde automatique dans le `localStorage`, avec migration des sauvegardes de la version 1.
+- Sauvegarde automatique dans le `localStorage`, avec écran de migration des versions 1 : choix de la classe sans perdre le niveau, les quêtes, l’inventaire, l’équipement, les relations ou la maison.
 - Interface responsive avec commandes clavier, souris et tactiles.
 
 ## Classes
