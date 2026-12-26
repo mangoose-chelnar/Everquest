@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('le formulaire et les clics permettent de jouer une quête complète', async () => {
+  const storage = new Map();
+  const appListeners = {};
+  const documentListeners = {};
+  const classList = { add() {}, remove() {} };
+  const app = {
+    innerHTML: '',
+    addEventListener(type, listener) {
+      appListeners[type] = listener;
+    }
+  };
+  const toast = { textContent: '', classList };
+
+  globalThis.localStorage = {
+    getItem(key) {
+      return storage.get(key) ?? null;
+    },
+    setItem(key, value) {
+      storage.set(key, value);
+    },
+    removeItem(key) {
+      storage.delete(key);
+    }
+  };
+  globalThis.window = {
+    clearTimeout() {},
+    setTimeout() {
+      return 1;
+    },
+    confirm() {
+      return true;
+    }
+  };
+  globalThis.document = {
+    querySelector(selector) {
+      return selector === '#app' ? app : toast;
+    },
+    addEventListener(type, listener) {
+      documentListeners[type] = listener;
+    }
+  };
+
+  await import('../public/src/main.js');
+  assert.match(app.innerHTML, /BRUMEVAL/);
+  assert.match(app.innerHTML, /start-form/);
+
+  appListeners.submit({
+    target: { id: 'start-form', elements: { name: { value: 'Aelin' } } },
+    preventDefault() {}
+  });
+  assert.match(app.innerHTML, /Aelin/);
+  assert.match(app.innerHTML, /Brumeval/);
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).player.name, 'Aelin');
+
+  function click(action, id) {
+    const button = { dataset: { action, id }, disabled: false };
+    appListeners.click({ target: { closest: () => button } });
+  }
+
+  click('talk', 'maelis');
+  assert.match(app.innerHTML, /Remèdes de Maelis/);
+  click('accept-quest', 'herbs');
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).quests.herbs.status, 'active');
+
+  click('travel', 'lake');
+  click('gather', 'moonHerb');
+  click('gather', 'moonHerb');
+  click('gather', 'moonHerb');
+  click('travel', 'village');
+  click('complete-quest', 'herbs');
+
+  const saved = JSON.parse(storage.get('brumeval.save.v1'));
+  assert.equal(saved.quests.herbs.status, 'completed');
+  assert.equal(saved.stats.questsCompleted, 1);
+  assert.equal(saved.relationships.maelis.points, 3);
+
+  for (const tab of ['relations', 'inventory', 'housing', 'journal', 'quests']) {
+    click('tab', tab);
+    assert.ok(app.innerHTML.length > 1000);
+  }
+
+  click('travel', 'forest');
+  click('start-combat', 'wolf');
+  assert.match(app.innerHTML, /Combat au tour par tour/);
+  click('combat', 'guard');
+  assert.equal(JSON.parse(storage.get('brumeval.save.v1')).combat.round, 2);
+  assert.equal(typeof documentListeners.keydown, 'function');
+});
