@@ -1,4 +1,5 @@
 import {
+  CLASSES,
   COMBAT_ENTRY_COST,
   ENEMIES,
   GAME_VERSION,
@@ -14,6 +15,7 @@ import {
 } from './data.js';
 import {
   acceptQuest,
+  applyClassToSave,
   buyHousing,
   buyItem,
   combatAction,
@@ -28,6 +30,7 @@ import {
   getRelationship,
   getTrackedQuest,
   isQuestReady,
+  migrateGame,
   rest,
   sellItem,
   startCombat,
@@ -36,6 +39,7 @@ import {
   travelTo,
   useItem
 } from './game.js';
+import { WorldView } from './world.js';
 
 const STORAGE_KEY = 'brumeval.save.v1';
 const app = document.querySelector('#app');
@@ -43,6 +47,9 @@ const toast = document.querySelector('#toast');
 let toastTimer;
 let activeTab = 'quests';
 let selectedNpcId = null;
+let worldView = null;
+let lastMoveSave = 0;
+let pendingMigration = null;
 let state = loadGame();
 
 function escapeHtml(value) {
@@ -58,8 +65,13 @@ function escapeHtml(value) {
 function loadGame() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved?.version === GAME_VERSION && saved.player?.name && saved.quests && saved.relationships) {
-      return saved;
+    if (saved?.version === 1 && saved.player?.name && saved.quests && saved.relationships) {
+      pendingMigration = migrateGame(saved);
+      return null;
+    }
+    const migrated = migrateGame(saved);
+    if (migrated?.player?.name && migrated.quests && migrated.relationships) {
+      return migrated;
     }
   } catch {
     return null;
@@ -68,6 +80,9 @@ function loadGame() {
 }
 
 function saveGame() {
+  if (!state) {
+    return;
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
@@ -90,6 +105,20 @@ function renderMeter(value, maximum, className, label) {
   return `<div class="meter ${className}" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="${maximum}" aria-valuenow="${value}"><span style="width:${percent(value, maximum)}%"></span></div>`;
 }
 
+function renderClassCards(selectedClassId) {
+  return Object.entries(CLASSES).map(([classId, heroClass]) => `
+    <label class="class-card" style="--class-color:${heroClass.color}">
+      <input type="radio" name="classId" value="${classId}" ${classId === selectedClassId ? 'checked' : ''}>
+      <span class="class-card-check" aria-hidden="true">✓</span>
+      <span class="class-card-icon" aria-hidden="true">${heroClass.icon}</span>
+      <strong>${heroClass.name}</strong>
+      <small>${heroClass.description}</small>
+      <span class="class-stats">♥ ${heroClass.maxHealth} · ⚡ ${heroClass.maxEnergy} · ⚔ ${heroClass.attack} · ◆ ${heroClass.defense}</span>
+      <span class="class-passive">${heroClass.passive}</span>
+      <span class="class-skill">${heroClass.skill.icon} ${heroClass.skill.name} · ⚡ ${heroClass.skill.cost}</span>
+    </label>`).join('');
+}
+
 function renderStart() {
   app.innerHTML = `
     <main class="start-screen">
@@ -103,12 +132,18 @@ function renderStart() {
           <label for="player-name">Quel est le nom de votre héros ?</label>
           <div class="start-form-row">
             <input id="player-name" name="name" type="text" minlength="2" maxlength="20" autocomplete="off" placeholder="Ex. Aelin" required autofocus>
-            <button class="button button-primary button-large" type="submit">Entrer dans le val <span aria-hidden="true">→</span></button>
           </div>
+          <fieldset class="class-picker">
+            <legend>Choisissez votre classe</legend>
+            <div class="class-grid">
+              ${renderClassCards('guardian')}
+            </div>
+          </fieldset>
+          <button class="button button-primary button-large button-full" type="submit">Commencer l’aventure <span aria-hidden="true">→</span></button>
         </form>
         <div class="start-features" aria-label="Fonctionnalités">
-          <span>⚔️ Combats tactiques</span>
-          <span>📜 Quêtes et exploration</span>
+          <span>🗺️ Exploration 2D à la 3e personne</span>
+          <span>⚔️ Classes et combats tactiques</span>
           <span>💞 Relations durables</span>
           <span>🏡 Maison améliorable</span>
         </div>
@@ -122,15 +157,44 @@ function renderStart() {
     </main>`;
 }
 
+function renderMigration() {
+  const player = pendingMigration.player;
+  return app.innerHTML = `
+    <main class="start-screen migration-screen">
+      <section class="start-hero">
+        <div class="start-sigil" aria-hidden="true"><span>ᛒ</span></div>
+        <p class="eyebrow">MISE À JOUR · SAUVEGARDE PRÉSERVÉE</p>
+        <h1>BON RETOUR</h1>
+        <p class="start-subtitle">${escapeHtml(player.name)} · Niveau ${player.level}</p>
+        <p class="start-intro">Votre aventure est toujours là. Choisissez simplement la classe de votre héros pour activer ses nouvelles capacités et la vue 2D.</p>
+        <div class="migration-progress" aria-label="Progression conservée">
+          <span><strong>${player.xp}</strong> XP conservés</span>
+          <span><strong>${pendingMigration.stats.questsCompleted}</strong> quêtes terminées</span>
+          <span><strong>${player.gold}</strong> pièces</span>
+          <span><strong>${pendingMigration.housing.owned ? 'Oui' : 'Non'}</strong> maison acquise</span>
+        </div>
+        <form id="migration-form" class="start-form">
+          <fieldset class="class-picker">
+            <legend>Choisissez la classe de ${escapeHtml(player.name)}</legend>
+            <div class="class-grid">${renderClassCards(player.classId ?? 'guardian')}</div>
+          </fieldset>
+          <button class="button button-primary button-large button-full" type="submit">Continuer mon aventure <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="start-save-note">✓ Niveau, quêtes, inventaire, équipement, relations et habitat sont conservés. Aucune réinitialisation.</p>
+      </section>
+    </main>`;
+}
+
 function renderCharacter() {
   const player = state.player;
   const weapon = ITEMS[player.equipment.weapon];
   const armor = ITEMS[player.equipment.armor];
+  const heroClass = CLASSES[player.classId] ?? CLASSES.guardian;
   return `
     <section class="panel character-panel">
       <div class="character-heading">
         <div class="avatar" aria-hidden="true">${escapeHtml(player.name.charAt(0).toUpperCase())}</div>
-        <div><p class="eyebrow">AVENTURIER · NIVEAU ${player.level}</p><h2>${escapeHtml(player.name)}</h2></div>
+        <div><p class="eyebrow">${heroClass.icon} ${heroClass.name} · NIVEAU ${player.level}</p><h2>${escapeHtml(player.name)}</h2></div>
       </div>
       <div class="xp-block"><div class="meter-label"><span>Expérience</span><span>${player.xp} / ${player.xpNext} XP</span></div>${renderMeter(player.xp, player.xpNext, 'meter-xp', 'Expérience')}</div>
       <div class="vitals">
@@ -142,6 +206,7 @@ function renderCharacter() {
         <div><span>Attaque</span><strong>⚔ ${getAttack(state)}</strong></div>
         <div><span>Défense</span><strong>◆ ${getDefense(state)}</strong></div>
       </div>
+      <div class="hero-passive"><strong>${heroClass.skill.icon} ${heroClass.skill.name}</strong><span>${heroClass.passive}</span></div>
       <div class="equipment-list">
         <div><span>${weapon.icon}</span><p><small>Arme</small><strong>${weapon.name}</strong></p><b>+${weapon.attack} att.</b></div>
         <div><span>${armor.icon}</span><p><small>Armure</small><strong>${armor.name}</strong></p><b>+${armor.defense} déf.</b></div>
@@ -217,33 +282,57 @@ function renderLocationActions() {
   return content || '<div class="empty-state"><span>🍃</span><p>Ce lieu est paisible. Explorez une autre destination sur la carte.</p></div>';
 }
 
-function renderLocation() {
+function renderWorld() {
   const location = LOCATIONS[state.player.position];
   return `
-    <section class="location-hero scene-${location.scene}">
-      <div class="scene-icon" aria-hidden="true">${location.icon}</div>
-      <div class="location-copy"><p class="eyebrow">${location.danger}</p><h1>${location.name}</h1><p>${location.description}</p></div>
-    </section>
-    ${renderDialogue()}
-    <section class="actions-section"><div class="section-heading"><div><p class="eyebrow">EXPLORATION</p><h2>Points d’intérêt</h2></div><span>${Object.values(NPCS).filter((npc) => npc.location === state.player.position).length + Object.values(RESOURCES).filter((resource) => resource.location === state.player.position).length + Object.values(ENEMIES).filter((enemy) => enemy.location === state.player.position).length} interactions</span></div><div class="action-list">${renderLocationActions()}</div></section>`;
+    <section class="world-panel panel">
+      <div class="world-heading"><div><p class="eyebrow">EXPLORATION 2D · 3ÈME PERSONNE</p><h1>${location.name}</h1></div><span class="status-chip">${location.danger}</span></div>
+      <p class="world-description">${location.description}</p>
+      <div class="world-canvas-wrap">
+        <canvas id="world-canvas" width="960" height="528" tabindex="0" aria-label="Carte 2D de ${location.name}. Déplacez votre héros avec ZQSD, WASD ou les flèches, puis appuyez sur E pour interagir."></canvas>
+        <span class="world-view-badge">${location.icon} VUE DE DESSUS</span>
+      </div>
+      <div id="world-prompt" class="world-prompt" aria-live="polite">ZQSD, WASD ou flèches pour vous déplacer · E pour interagir</div>
+      <div class="world-controls">
+        <div class="touch-dpad" aria-label="Commandes de déplacement">
+          <button class="touch-key touch-up" data-action="move" data-id="up" aria-label="Se déplacer vers le haut">▲</button>
+          <button class="touch-key touch-left" data-action="move" data-id="left" aria-label="Se déplacer vers la gauche">◀</button>
+          <button class="touch-key touch-down" data-action="move" data-id="down" aria-label="Se déplacer vers le bas">▼</button>
+          <button class="touch-key touch-right" data-action="move" data-id="right" aria-label="Se déplacer vers la droite">▶</button>
+        </div>
+        <button class="button button-primary touch-interact" data-action="interact"><kbd>E</kbd> Interagir</button>
+      </div>
+      <div class="world-help"><span>ZQSD / WASD / flèches : déplacer</span><span>E / Espace / clic : interagir</span></div>
+    </section>`;
+}
+
+function renderLocation() {
+  const interactions = Object.values(NPCS).filter((npc) => npc.location === state.player.position).length
+    + Object.values(RESOURCES).filter((resource) => resource.location === state.player.position).length
+    + Object.values(ENEMIES).filter((enemy) => enemy.location === state.player.position).length;
+  return `${renderWorld()}${state.combat ? '' : `${renderDialogue()}
+    <section class="actions-section"><div class="section-heading"><div><p class="eyebrow">ACTIONS RAPIDES</p><h2>Points d’intérêt</h2></div><span>${interactions} interactions</span></div><div class="action-list">${renderLocationActions()}</div></section>`}`;
 }
 
 function renderCombat() {
   const combat = state.combat;
   const enemy = ENEMIES[combat.enemyId];
+  const heroClass = CLASSES[state.player.classId] ?? CLASSES.guardian;
+  const potionHealing = ITEMS.potion.heal + heroClass.potionBonus;
   const recentLog = state.log.slice(-5).reverse().map((entry) => `<li>${escapeHtml(entry.text)}</li>`).join('');
   return `
     <section class="combat-panel">
       <div class="section-heading"><div><p class="eyebrow">ROUND ${combat.round}</p><h1>Combat au tour par tour</h1></div><span class="danger-chip">⚔ En danger</span></div>
       <div class="combatants">
-        <div class="combatant"><div class="combatant-icon hero-icon">${escapeHtml(state.player.name.charAt(0).toUpperCase())}</div><h2>${escapeHtml(state.player.name)}</h2><p>Niveau ${state.player.level}</p>${renderMeter(state.player.health, state.player.maxHealth, 'meter-health', 'Vos points de vie')}<strong>${state.player.health} / ${state.player.maxHealth} PV</strong></div>
+        <div class="combatant"><div class="combatant-icon hero-icon">${escapeHtml(state.player.name.charAt(0).toUpperCase())}</div><h2>${escapeHtml(state.player.name)}</h2><p>Niveau ${state.player.level} · ${heroClass.name}</p>${renderMeter(state.player.health, state.player.maxHealth, 'meter-health', 'Vos points de vie')}<strong>${state.player.health} / ${state.player.maxHealth} PV</strong></div>
         <div class="versus" aria-hidden="true">⚔</div>
         <div class="combatant enemy-combatant"><div class="combatant-icon">${enemy.icon}</div><h2>${enemy.name}</h2><p>Niveau ${enemy.level} · Défense ${enemy.defense}</p>${renderMeter(combat.health, combat.maxHealth, 'meter-enemy', `Points de vie de ${enemy.name}`)}<strong>${combat.health} / ${combat.maxHealth} PV</strong></div>
       </div>
       <div class="combat-actions">
         <button class="combat-action attack-action" data-action="combat" data-id="attack"><span>⚔️</span><strong>Attaquer</strong><small>Infliger des dégâts</small><kbd>A</kbd></button>
         <button class="combat-action" data-action="combat" data-id="guard"><span>🛡️</span><strong>Se protéger</strong><small>Réduire le prochain coup</small><kbd>G</kbd></button>
-        <button class="combat-action" data-action="combat" data-id="potion" ${getItemCount(state, 'potion') < 1 ? 'disabled' : ''}><span>🧪</span><strong>Potion × ${getItemCount(state, 'potion')}</strong><small>Récupérer jusqu’à 45 PV</small><kbd>P</kbd></button>
+        <button class="combat-action" data-action="combat" data-id="potion" ${getItemCount(state, 'potion') < 1 ? 'disabled' : ''}><span>🧪</span><strong>Potion × ${getItemCount(state, 'potion')}</strong><small>Récupérer jusqu’à ${potionHealing} PV</small><kbd>P</kbd></button>
+        <button class="combat-action class-skill-action" data-action="combat" data-id="skill" ${state.player.energy < heroClass.skill.cost ? 'disabled' : ''}><span>${heroClass.skill.icon}</span><strong>${heroClass.skill.name}</strong><small>⚡ ${heroClass.skill.cost} · ${heroClass.skill.description}</small><kbd>R</kbd></button>
         <button class="combat-action" data-action="combat" data-id="flee"><span>🏃</span><strong>Fuir</strong><small>60 % de réussite</small><kbd>F</kbd></button>
       </div>
       <div class="combat-log"><p class="eyebrow">DERNIÈRES ACTIONS</p><ul>${recentLog}</ul></div>
@@ -396,17 +485,80 @@ function renderGame() {
     ${state.flags.dawnRestored ? '<div class="victory-banner"><span>🔔</span><div><strong>La cloche d’aube retentit sur Brumeval !</strong><small>Quête principale accomplie. Le val reste ouvert à votre exploration.</small></div></div>' : ''}
     <div class="game-layout">
       <aside class="left-column">${renderCharacter()}${renderObjective()}</aside>
-      <main class="center-column">${state.combat ? renderCombat() : renderLocation()}${renderWorldMap()}${renderAdventureLog()}</main>
+      <main class="center-column">${renderLocation()}${state.combat ? renderCombat() : ''}${renderWorldMap()}${renderAdventureLog()}</main>
       <aside class="right-column panel">${renderTabs()}<section class="tab-panel" role="tabpanel">${renderTab()}</section></aside>
     </div>
     <footer class="footer"><span>BRUMEVAL · PROTOTYPE JOUABLE</span><span>Univers original · Sauvegarde locale · v${GAME_VERSION}</span></footer>`;
 }
 
 function render() {
+  if (worldView) {
+    worldView.destroy();
+    worldView = null;
+  }
   if (state) {
     renderGame();
+    const canvas = document.querySelector('#world-canvas');
+    if (canvas && typeof canvas.getContext === 'function') {
+      worldView = new WorldView(canvas, state, {
+        onInteract: handleWorldInteraction,
+        onMove: handleWorldMove,
+        onDestroy: saveGame
+      });
+      worldView.start();
+    }
+  } else if (pendingMigration) {
+    renderMigration();
   } else {
     renderStart();
+  }
+}
+
+function handleWorldMove() {
+  const now = Date.now();
+  if (now - lastMoveSave > 800) {
+    saveGame();
+    lastMoveSave = now;
+  }
+}
+
+function handleWorldInteraction(object) {
+  const actions = { npc: 'talk', enemy: 'start-combat', resource: 'gather', rest: 'rest' };
+  const action = actions[object.kind];
+  if (action) {
+    performAction(action, object.id);
+  }
+}
+
+function performAction(action, id) {
+  const actions = {
+    travel: travelTo,
+    talk: talkTo,
+    gather: gatherResource,
+    'start-combat': startCombat,
+    rest,
+    'accept-quest': acceptQuest,
+    'complete-quest': completeQuest,
+    'track-quest': trackQuest,
+    'buy-item': buyItem,
+    'sell-item': sellItem,
+    'use-item': useItem,
+    'buy-housing': buyHousing
+  };
+  if (action === 'combat') {
+    update((current) => combatAction(current, id), () => {
+      selectedNpcId = null;
+    });
+    return;
+  }
+  if (actions[action]) {
+    update((current) => actions[action](current, id), () => {
+      if (action === 'talk' || action === 'accept-quest' || action === 'complete-quest') {
+        selectedNpcId = action === 'talk' ? id : QUESTS[id].giver;
+      } else {
+        selectedNpcId = null;
+      }
+    });
   }
 }
 
@@ -424,12 +576,28 @@ function update(mutator, afterUpdate) {
 }
 
 app.addEventListener('submit', (event) => {
+  if (event.target.id === 'migration-form') {
+    event.preventDefault();
+    const classId = event.target.elements.classId?.value ?? 'guardian';
+    try {
+      state = applyClassToSave(pendingMigration, classId);
+      pendingMigration = null;
+      activeTab = 'quests';
+      selectedNpcId = null;
+      saveGame();
+      render();
+    } catch (error) {
+      showToast(error.message);
+    }
+    return;
+  }
   if (event.target.id !== 'start-form') {
     return;
   }
   event.preventDefault();
   const name = event.target.elements.name.value;
-  update(() => createGame(name), () => {
+  const classId = event.target.elements.classId?.value ?? 'guardian';
+  update(() => createGame(name, classId), () => {
     activeTab = 'quests';
     selectedNpcId = null;
   });
@@ -469,43 +637,22 @@ app.addEventListener('click', (event) => {
     return;
   }
 
-  const actions = {
-    travel: travelTo,
-    talk: talkTo,
-    gather: gatherResource,
-    'start-combat': startCombat,
-    rest,
-    'accept-quest': acceptQuest,
-    'complete-quest': completeQuest,
-    'track-quest': trackQuest,
-    'buy-item': buyItem,
-    'sell-item': sellItem,
-    'use-item': useItem,
-    'buy-housing': buyHousing
-  };
-
-  if (action === 'combat') {
-    update((current) => combatAction(current, id), () => {
-      selectedNpcId = null;
-    });
+  if (action === 'move') {
+    worldView?.nudge(id);
     return;
   }
-  if (actions[action]) {
-    update((current) => actions[action](current, id), () => {
-      if (action === 'talk' || action === 'accept-quest' || action === 'complete-quest') {
-        selectedNpcId = action === 'talk' ? id : QUESTS[id].giver;
-      } else {
-        selectedNpcId = null;
-      }
-    });
+  if (action === 'interact') {
+    worldView?.interact();
+    return;
   }
+  performAction(action, id);
 });
 
 document.addEventListener('keydown', (event) => {
   if (!state?.combat || event.ctrlKey || event.metaKey || event.altKey || ['INPUT', 'TEXTAREA'].includes(event.target.tagName)) {
     return;
   }
-  const shortcuts = { a: 'attack', g: 'guard', p: 'potion', f: 'flee' };
+  const shortcuts = { a: 'attack', g: 'guard', p: 'potion', r: 'skill', f: 'flee' };
   const action = shortcuts[event.key.toLowerCase()];
   if (action) {
     event.preventDefault();
@@ -514,5 +661,7 @@ document.addEventListener('keydown', (event) => {
     });
   }
 });
+
+window.addEventListener?.('beforeunload', () => saveGame());
 
 render();

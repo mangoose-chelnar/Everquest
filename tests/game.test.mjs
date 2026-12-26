@@ -39,14 +39,14 @@ test('crée une partie et voyage sans modifier l’état précédent', () => {
   const state = createGame('  Aelin  ');
   assert.equal(state.player.name, 'Aelin');
   assert.equal(state.player.position, 'village');
-  assert.equal(state.player.health, 100);
+  assert.equal(state.player.health, 120);
   assert.equal(state.day, 1);
 
   const moved = travelTo(state, 'forest');
   assert.equal(moved.player.position, 'forest');
-  assert.equal(moved.player.energy, 96);
+  assert.equal(moved.player.energy, 86);
   assert.equal(state.player.position, 'village');
-  assert.equal(state.player.energy, 100);
+  assert.equal(state.player.energy, 90);
   assert.throws(() => travelTo(moved, 'home'), GameError);
   assert.throws(() => createGame('A'), GameError);
 });
@@ -106,23 +106,23 @@ test('les victoires font avancer une quête de chasse et font monter de niveau',
   assert.equal(state.quests.pack.status, 'completed');
 });
 
-test('la garde réduit les dégâts de la contre-attaque', () => {
+test('la garde renforcée du Gardien réduit les dégâts de la contre-attaque', () => {
   let state = createGame('Aelin');
   state = travelTo(state, 'forest');
   state = startCombat(state, 'wolf');
   state = combatAction(state, 'guard', lowRoll);
-  assert.equal(state.player.health, 98);
+  assert.equal(state.player.health, 119);
   assert.equal(state.combat.guard, false);
   assert.equal(state.combat.round, 2);
 });
 
 test('une défaite ramène le héros au village sans suppression de partie', () => {
-  let state = createGame('Aelin');
+  let state = createGame('Aelin', 'mystic');
   state = travelTo(state, 'ruins');
   state = startCombat(state, 'guardian');
   state = defeatCurrentEnemy(state, lowRoll);
   assert.equal(state.player.position, 'village');
-  assert.equal(state.player.health, 60);
+  assert.equal(state.player.health, 51);
   assert.equal(state.player.gold, 35);
   assert.equal(state.stats.monstersDefeated, 0);
 });
@@ -133,7 +133,7 @@ test('la fuite peut terminer un combat', () => {
   state = startCombat(state, 'wolf');
   state = combatAction(state, 'flee', lowRoll);
   assert.equal(state.combat, null);
-  assert.equal(state.player.health, 100);
+  assert.equal(state.player.health, 120);
 });
 
 test('achète, équipe, utilise et vend les objets', () => {
@@ -144,7 +144,7 @@ test('achète, équipe, utilise et vend les objets', () => {
   state = useItem(state, 'mistBlade');
   assert.equal(state.player.equipment.weapon, 'mistBlade');
   assert.equal(getItemCount(state, 'rustyBlade'), 1);
-  assert.equal(getAttack(state), 19);
+  assert.equal(getAttack(state), 18);
 
   state = buyItem(state, 'potion');
   state.player.health = 40;
@@ -164,20 +164,20 @@ test('la maison débloque le refuge et ses améliorations ont des effets', () =>
   state.player.gold = 500;
   state = buyHousing(state, 'cabin');
   assert.equal(state.housing.owned, true);
-  assert.equal(state.player.maxEnergy, 110);
+  assert.equal(state.player.maxEnergy, 100);
   state = buyHousing(state, 'garden');
   state = travelTo(state, 'home');
   state = rest(state);
   assert.equal(state.day, 2);
-  assert.equal(state.player.energy, 110);
+  assert.equal(state.player.energy, 100);
   assert.equal(getItemCount(state, 'potion'), 3);
 
   state.player.level = 2;
   state = buyHousing(state, 'workshop');
-  assert.equal(state.player.attack, 17);
+  assert.equal(state.player.attack, 16);
   state.relationships.maelis.points = 4;
   state = buyHousing(state, 'commonRoom');
-  assert.equal(state.player.maxHealth, 115);
+  assert.equal(state.player.maxHealth, 135);
   assert.equal(state.housing.upgrades.length, 4);
 });
 

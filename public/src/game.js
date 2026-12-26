@@ -1,4 +1,5 @@
 import {
+  CLASSES,
   COMBAT_ENTRY_COST,
   ENEMIES,
   GAME_VERSION,
@@ -11,7 +12,8 @@ import {
   RELATIONSHIP_LEVELS,
   RESOURCES,
   SHOP_STOCK,
-  TRAVEL_COST
+  TRAVEL_COST,
+  WORLD_MAPS
 } from './data.js';
 
 export class GameError extends Error {
@@ -117,10 +119,14 @@ export function getRelationship(state, npcId) {
   };
 }
 
-export function createGame(playerName) {
+export function createGame(playerName, classId = 'guardian') {
   const name = playerName.trim();
   if (name.length < 2 || name.length > 20) {
     fail('Le nom du héros doit contenir entre 2 et 20 caractères.');
+  }
+  const heroClass = CLASSES[classId];
+  if (!heroClass) {
+    fail('Cette classe de héros n’existe pas.');
   }
 
   const quests = Object.fromEntries(Object.keys(QUESTS).map((questId) => [questId, { status: 'available', progress: 0 }]));
@@ -130,19 +136,21 @@ export function createGame(playerName) {
     day: 1,
     player: {
       name,
+      classId,
       level: 1,
       xp: 0,
       xpNext: 60,
-      health: 100,
-      maxHealth: 100,
-      energy: 100,
-      maxEnergy: 100,
+      health: heroClass.maxHealth,
+      maxHealth: heroClass.maxHealth,
+      energy: heroClass.maxEnergy,
+      maxEnergy: heroClass.maxEnergy,
       gold: 45,
-      attack: 14,
-      defense: 5,
+      attack: heroClass.attack,
+      defense: heroClass.defense,
       position: 'village',
+      avatar: { ...WORLD_MAPS.village.spawn },
       inventory: { potion: 2 },
-      equipment: { weapon: 'rustyBlade', armor: 'travelCoat' },
+      equipment: { weapon: heroClass.weapon, armor: heroClass.armor },
       trackedQuest: null
     },
     quests,
@@ -153,9 +161,47 @@ export function createGame(playerName) {
     flags: { dawnRestored: false },
     log: []
   };
-  addLog(state, `Bienvenue à Brumeval, ${name}.`);
+  addLog(state, `Bienvenue à Brumeval, ${name}, ${heroClass.name} du val.`);
   addLog(state, 'Maelis et Brann semblent avoir besoin d’aide sur la place du village.');
   return state;
+}
+
+export function migrateGame(saved) {
+  if (!saved?.player || ![1, GAME_VERSION].includes(saved.version)) {
+    return null;
+  }
+  const next = copyState(saved);
+  next.version = GAME_VERSION;
+  if (!CLASSES[next.player.classId]) {
+    next.player.classId = 'guardian';
+  }
+  const map = WORLD_MAPS[next.player.position] ?? WORLD_MAPS.village;
+  next.player.avatar = { ...map.spawn, ...next.player.avatar };
+  return next;
+}
+
+export function applyClassToSave(state, classId) {
+  const heroClass = CLASSES[classId];
+  if (!heroClass) {
+    fail('Cette classe de héros n’existe pas.');
+  }
+  const next = copyState(state);
+  const player = next.player;
+  const healthRatio = player.maxHealth > 0 ? Math.max(0, Math.min(1, player.health / player.maxHealth)) : 1;
+  const energyRatio = player.maxEnergy > 0 ? Math.max(0, Math.min(1, player.energy / player.maxEnergy)) : 1;
+  const level = Math.max(1, player.level);
+  const upgrades = next.housing?.upgrades ?? [];
+
+  player.classId = classId;
+  player.maxHealth = heroClass.maxHealth + (level - 1) * 15 + (upgrades.includes('commonRoom') ? 15 : 0);
+  player.maxEnergy = heroClass.maxEnergy + (level - 1) * 5 + (upgrades.includes('cabin') ? 10 : 0);
+  player.attack = heroClass.attack + (level - 1) * 3 + (upgrades.includes('workshop') ? 3 : 0);
+  player.defense = heroClass.defense + (level - 1) * 2;
+  player.health = Math.max(1, Math.round(player.maxHealth * healthRatio));
+  player.energy = Math.round(player.maxEnergy * energyRatio);
+  next.version = GAME_VERSION;
+  addLog(next, `Mise à jour : classe ${heroClass.name} choisie. Votre progression est conservée.`);
+  return next;
 }
 
 function assertNoCombat(state) {
@@ -182,6 +228,7 @@ export function travelTo(state, locationId) {
   }
   next.player.energy -= TRAVEL_COST;
   next.player.position = locationId;
+  next.player.avatar = { ...WORLD_MAPS[locationId].spawn };
   addLog(next, `Voyage vers ${location.name} (−${TRAVEL_COST} énergie).`);
   return next;
 }
@@ -390,6 +437,7 @@ function handleDefeat(state) {
   const lostGold = Math.min(10, state.player.gold);
   state.player.gold -= lostGold;
   state.player.position = 'village';
+  state.player.avatar = { ...WORLD_MAPS.village.spawn };
   state.player.health = Math.round(state.player.maxHealth * 0.6);
   state.player.energy = Math.round(state.player.maxEnergy * 0.5);
   state.combat = null;
@@ -401,7 +449,8 @@ function enemyCounterattack(state, random) {
   const enemy = ENEMIES[combat.enemyId];
   let damage = Math.max(1, enemy.attack + Math.floor(random() * 4) - getDefense(state));
   if (combat.guard) {
-    damage = Math.max(1, Math.floor(damage / 2));
+    const heroClass = CLASSES[state.player.classId] ?? CLASSES.guardian;
+    damage = Math.max(1, Math.floor(damage * heroClass.guardFactor));
   }
   combat.guard = false;
   state.player.health = Math.max(0, state.player.health - damage);
@@ -420,11 +469,14 @@ export function combatAction(state, action, random = Math.random) {
   }
   const combat = next.combat;
   const enemy = ENEMIES[combat.enemyId];
+  const heroClass = CLASSES[next.player.classId] ?? CLASSES.guardian;
 
   if (action === 'attack') {
-    const damage = Math.max(1, getAttack(next) + Math.floor(random() * 5) - enemy.defense);
+    const critical = heroClass.criticalChance > 0 && random() < heroClass.criticalChance;
+    const baseDamage = Math.max(1, getAttack(next) + Math.floor(random() * 5) - enemy.defense);
+    const damage = critical ? baseDamage * 2 : baseDamage;
     combat.health = Math.max(0, combat.health - damage);
-    addLog(next, `Vous infligez ${damage} dégâts à ${enemy.name}.`);
+    addLog(next, `${critical ? 'Coup critique ! ' : ''}Vous infligez ${damage} dégâts à ${enemy.name}.`);
     if (combat.health === 0) {
       winCombat(next);
       return next;
@@ -448,9 +500,48 @@ export function combatAction(state, action, random = Math.random) {
       fail('Vos points de vie sont déjà au maximum.');
     }
     removeItem(next, 'potion');
-    const healed = Math.min(ITEMS.potion.heal, next.player.maxHealth - next.player.health);
+    const healing = ITEMS.potion.heal + heroClass.potionBonus;
+    const healed = Math.min(healing, next.player.maxHealth - next.player.health);
     next.player.health += healed;
     addLog(next, `Vous buvez une potion et récupérez ${healed} PV.`);
+    enemyCounterattack(next, random);
+    return next;
+  }
+
+  if (action === 'skill') {
+    const skill = heroClass.skill;
+    if (next.player.energy < skill.cost) {
+      fail(`Il vous faut ${skill.cost} énergie pour utiliser ${skill.name}.`);
+    }
+    if (skill.type === 'heal' && next.player.health >= next.player.maxHealth) {
+      fail('Vos points de vie sont déjà au maximum.');
+    }
+    next.player.energy -= skill.cost;
+
+    if (skill.type === 'guard') {
+      const healed = Math.min(skill.power, next.player.maxHealth - next.player.health);
+      next.player.health += healed;
+      combat.guard = true;
+      addLog(next, `${skill.name} : +${healed} PV et garde renforcée.`);
+      enemyCounterattack(next, random);
+      return next;
+    }
+
+    if (skill.type === 'heal') {
+      const healed = Math.min(skill.power, next.player.maxHealth - next.player.health);
+      next.player.health += healed;
+      addLog(next, `${skill.name} vous rend ${healed} PV.`);
+      enemyCounterattack(next, random);
+      return next;
+    }
+
+    const damage = Math.max(1, getAttack(next) + skill.power - Math.floor(enemy.defense / 2));
+    combat.health = Math.max(0, combat.health - damage);
+    addLog(next, `${skill.name} inflige ${damage} dégâts à ${enemy.name}.`);
+    if (combat.health === 0) {
+      winCombat(next);
+      return next;
+    }
     enemyCounterattack(next, random);
     return next;
   }
@@ -542,8 +633,10 @@ export function useItem(state, itemId) {
     if (next.player.health >= next.player.maxHealth) {
       fail('Vos points de vie sont déjà au maximum.');
     }
+    const heroClass = CLASSES[next.player.classId] ?? CLASSES.guardian;
+    const healing = item.heal + heroClass.potionBonus;
     removeItem(next, itemId);
-    const healed = Math.min(item.heal, next.player.maxHealth - next.player.health);
+    const healed = Math.min(healing, next.player.maxHealth - next.player.health);
     next.player.health += healed;
     addLog(next, `Vous utilisez ${item.name} et récupérez ${healed} PV.`);
     return next;
